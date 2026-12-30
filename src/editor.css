@@ -1,0 +1,30 @@
+/* Typing, selection and shortcuts are scoped to the simulated terminal. */
+.screen .termLine{flex:none}
+.termOut .cmdError{color:#ffb4a2}
+.termLine .prompt{max-width:53%;white-space:pre-wrap;overflow-wrap:anywhere}
+.termEdit{display:flex;flex-direction:column;min-height:0;height:100%;font:14px/1.5 Consolas,'Cascadia Mono',monospace;letter-spacing:0}
+.edTop,.edFooter,#edStatus,#edStatus label{display:flex;align-items:center;gap:9px}
+.edTop{justify-content:space-between;flex:none;min-height:32px;padding:3px 12px;color:#17263b;background:#c6d7e8}
+.edTop b,.edTop span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.edTop .iconBtn{padding:0;width:25px;height:25px;min-height:21px;color:#223652}
+.edSurface{flex:1;min-height:0;display:flex;position:relative;color:#dde7f4}
+.edSurface #editArea,.edSurface #edLines{margin:0;border:0;border-radius:0;box-shadow:none;outline:0;padding:10px 11px;box-sizing:border-box;background:none;min-height:0;height:100%;font:14px/1.52 'Cascadia Mono',Consolas,monospace;tab-size:4;white-space:pre;resize:none;letter-spacing:0;overflow-wrap:normal}
+.edSurface #edLines{width:47px;flex:none;overflow:hidden;text-align:right;color:#748cad;background:#ffffff04;user-select:none}
+.edSurface #editArea{color:inherit;flex:1;min-width:0;cursor:text;caret-color:#88ecc3;scrollbar-color:#4b6181 transparent}
+.edSurface #editArea::selection{background:#315081;color:white}
+.termEdit[data-mode=normal] #editArea{background:#142039;caret-color:#e3cb86}
+#edStatus{min-height:31px;padding:4px 12px;color:#85edc4;background:#192f42;justify-content:space-between;flex-wrap:wrap;font-size:.9rem}
+#edStatus span{overflow-wrap:anywhere}#edStatus label{flex:auto;min-width:0}#edStatus small{font-size:.83rem;color:#aac2d5}
+#edStatus #edAnswer{border:0;background:transparent;min-height:22px;outline:0;color:#fff;border-radius:0;padding:0 4px;min-width:0;flex:1;box-shadow:none}
+.edFooter{padding:4px 12px 6px;flex-wrap:wrap;gap:4px 13px;justify-content:flex-start}
+.edFooter .btn,#edStatus .btn{font:13px/1.2 Consolas,'Microsoft YaHei',monospace;display:flex;align-items:center;background:transparent;padding:0;color:#e1eaf8;min-height:25px;gap:5px;border:0;box-shadow:none}
+.edFooter .btn b,#edStatus .btn{background:#c9d8e8;color:#17263d;padding:2px 4px;border-radius:2px;flex:none}
+.edFooter .btn:hover b{background:#84e7c6}
+.shellQuick{margin-top:15px;display:grid;gap:7px}
+.shellQuick>.btn{display:flex;justify-content:flex-start;font-size:.88rem;min-height:36px;padding:7px 11px;gap:8px}
+.shellQuick>.btn .ic:last-child{margin-left:auto}
+.consoleView:has(.termEdit) .screen{height:clamp(370px,56vh,680px)}
+.consoleView:has(.termEdit) .desktopIO,.consoleView:has(.termEdit) .monitorStand{display:none}
+.screen:has(.termEdit){user-select:text}
+@media(max-width:640px){.edSurface #editArea,.edSurface #edLines{font-size:12.5px;padding-inline:6px}.edSurface #edLines{width:32px}.edFooter .btn,#edStatus .btn{font-size:12px}.edTop small{display:none}.edTop{padding-inline:6px;font-size:12px}.edFooter{padding-inline:5px}}
+

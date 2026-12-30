@@ -1,0 +1,78 @@
+/* Benchmark dashboard */
+#top nav{gap:clamp(10px,1.55vw,27px)}
+.tuneView{container-type:inline-size}
+.tuneView>.sectionTitle{margin-bottom:18px}
+.tuneView>.card{margin-top:15px}
+.benchMetrics{display:grid;grid-template-columns:1.05fr 1.16fr .9fr;background:linear-gradient(108deg,#142942,#183a61 75%,#1a426c);border-radius:13px;padding:21px 0 20px;color:white;box-shadow:0 4px 10px #0c234509}
+.benchMetrics>div{min-width:0;padding:0 clamp(12px,3cqw,25px);border-right:1px solid #ffffff2e}
+.benchMetrics>div:last-child{border:0}
+.benchMetrics small{display:flex;align-items:center;gap:7px;color:#c3d6ed;line-height:1.5;font-size:.87rem}
+.benchMetrics small .ic{color:#84beff}
+.benchMetrics strong{display:block;font-size:clamp(1.25rem,3.1cqw,1.85rem);margin-top:7px;font-weight:610;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.benchMetrics em{font-style:normal;letter-spacing:0;font-weight:450;font-size:.81rem;color:#afc9e5;white-space:nowrap}
+.memStrip{height:4px;background:#ffffff24;border-radius:8px;overflow:hidden;margin-top:10px}
+.memStrip i{height:100%;display:block;background:#48d4b9;border-radius:6px;transition:width .18s ease}
+.memStrip.hot i{background:#ffb956}
+.tuneView h3{margin:0}.tuneView .spread{gap:8px;flex-wrap:wrap}
+.benchFields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px 16px;align-items:end;margin:17px 0}
+.benchFields .btn{min-height:38px}.benchFields .meshHint{grid-column:span 3;align-self:center;color:var(--muted);line-height:1.65}
+.benchFields input,.benchFields select{width:100%;font-variant-numeric:tabular-nums;padding:9px 10px}
+.tuneActions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:16px;margin-top:13px}
+#tuneIssues .note+.note{margin-top:6px}
+.barPlot{margin:29px 0 14px;display:grid;grid-template-columns:repeat(var(--points),minmax(0,1fr));position:relative;gap:2px}
+.barPlot:before{content:'';position:absolute;inset:0 0 25px;background:linear-gradient(#e4ecf6 1px,transparent 1px) 0 0/100% 25%;border-bottom:1px solid #d9e4f2;pointer-events:none}
+.plotCol{position:relative;display:flex;flex-direction:column;align-items:center;min-width:0;cursor:pointer;gap:8px;padding:0;color:#58677b;background:none;font:500 .82rem var(--mono,monospace);border:none;font-variant-numeric:tabular-nums}
+.plotArea{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:135px;padding-top:19px;width:100%}
+.plotBar{display:block;position:relative;border-radius:6px 6px 0 0;background:#9ebefb;width:min(54%,60px);min-height:2px;transition:filter .15s ease}
+.plotCol b{position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);color:#405570;font-size:.795rem;font-weight:560}
+.plotCol:hover .plotBar,.plotCol.chosenBar .plotBar{background:#3579f2}
+.plotCol.chosenBar>span:last-child{color:#125dd9;font-weight:760}
+.plotCol.topBar .plotBar{background:#16ae97}.plotCol.topBar b{color:#057d68}
+.plotCol:hover .plotBar{filter:brightness(.9)}
+.benchCaption,.modelFoot,.scoreMeta{color:#718199;line-height:1.6;font-size:.855rem}
+.modelFoot{padding:16px 0 0}.scoreMeta{margin:16px 0 8px}
+.benchZero{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:18px;background:#f6f9fd;padding:24px;border-radius:8px;color:var(--muted);font-size:.9rem}
+.topScore td{background:#e9faf5;color:#075b4e}
+.historyBox td{white-space:nowrap}.historyBox td small{display:block;margin-top:5px;color:#748396}
+.tipList{display:flex;flex-direction:column;gap:9px}.tipList .note{border:0}
+.configText{width:100%;max-width:100%;resize:vertical;tab-size:2;color:#dbeafa;margin:8px 0 0;background:#112039;line-height:1.62;font:14px/1.62 Consolas,'Cascadia Mono',monospace;padding:16px;border:1px solid #27405f;outline:none;border-radius:9px}
+.configText:focus{box-shadow:0 0 0 3px #abcaff;border-color:#598de8}
+@container (max-width:625px){
+ .benchFields{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .benchFields .meshHint{grid-column:span 1}
+ .tuneActions{gap:7px}.tuneActions .btn{padding:8px;font-size:.85rem}
+ .plotCol b{font-size:clamp(.65rem,2.4cqw,.82rem)}
+ .benchMetrics small .ic{display:none}.benchMetrics small{font-size:.8rem}
+ .benchMetrics em{display:block}.benchMetrics strong{font-size:1.14rem}
+}
+@media(min-width:1101px) and (max-width:1340px){
+ #top nav{gap:.85vw}#top nav .btn{gap:5px;font-size:.89rem}
+ .headTools .saveStatus{font-size:0;gap:0}
+}
+@media(max-width:1100px){#top nav{gap:4px}}
+@media(max-width:620px){
+ #top nav{gap:18px;padding-inline:14px;justify-content:flex-start}#top nav .btn{flex:none}
+ .tuneForm,.sweepBox,.historyBox{padding:15px}
+ .benchCaption span{max-width:100%}
+ .tuneActions .btn .ic{display:none}
+}
+
+.tuneView>.sectionTitle,.benchTools{flex-wrap:wrap;gap:8px}
+.realReport .reportInput{display:grid;grid-template-columns:minmax(137px,1fr) minmax(190px,1.7fr);margin:17px 0 11px}
+.realReport .field,.realReport input,.realReport select{min-width:0;max-width:100%}
+.realReport .row>h3{margin-bottom:0;margin-top:0}
+.realReport .configText{width:100%;min-height:98px;max-height:270px;font-size:.85rem}
+.realReport .spread{margin-top:18px}
+.realReport .logTable{overflow:auto;max-height:250px}
+.logTable th{position:sticky;top:0;background:#f4f7fb}
+.logTable td small{display:block;color:#738298;line-height:1.6}
+#logPreview:empty{display:none}
+@media(max-width:600px){.realReport .reportInput{grid-template-columns:minmax(0,1fr)}.tuneView .benchTools .btn{padding-inline:9px;font-size:.84rem}}
+
+.navShort{display:none}
+@media(max-width:680px){
+ #top nav{gap:0;margin:0;padding-inline:4px;justify-content:space-around}
+ #top nav .btn{padding-inline:3px;flex:1 1 auto;min-width:0;font-size:clamp(12px,3.4vw,14px)}
+ #top nav .navLong{display:none}#top nav .navShort{display:inline}
+}
+

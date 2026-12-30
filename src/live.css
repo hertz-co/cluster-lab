@@ -1,0 +1,72 @@
+/* Terminal sessions and Ethernet uplink */
+.deviceFoot .vmEntry{color:#225dcf}
+.modeStrip{display:flex;align-items:center;justify-content:space-between;margin:-4px 0 13px}
+.modeSwitch .ic{height:16px;width:16px}.modeSwitch .btn{padding-inline:12px;gap:6px}
+#lab.wideTerm #devices,#lab.wideTerm #inspector,#lab.wideTerm #top{display:none}
+#lab.wideTerm .layout{grid-template-columns:minmax(0,1fr)}
+#lab.wideTerm .midScroll{padding:13px 19px}
+#lab.wideTerm .desktopIO,#lab.wideTerm .monitorStand,#lab.wideTerm .quickKeys{display:none}
+#lab.wideTerm .screen{height:calc(100dvh - 225px);min-height:360px}
+#lab.wideTerm .vmConsole{height:calc(100dvh - 104px)}
+#lab.wideTerm .vmShortcuts,#lab.wideTerm .vmReason{display:none}
+.vmView{display:flex;flex-direction:column}
+.vmView>.sectionTitle{flex-wrap:wrap}
+.vmConsole{display:flex;flex-direction:column;background:#0c1728;border-radius:13px;overflow:hidden;flex:1 0 auto;height:calc(100dvh - 305px);min-height:492px;box-shadow:0 8px 18px #12223e0c;border:1px solid #0a1221}
+.vmBar,.vmBar>div,.vmShortcuts,.vmMembers button,.netPath,.netPath span,.netTry,.wanRoute,.wanPart,.wanNote{display:flex;align-items:center}
+.vmBar{background:#172740;color:#d9e5f7;padding:9px 14px;gap:10px;justify-content:space-between;flex-wrap:wrap;font-family:var(--mono),sans-serif}
+.vmBar>div,.vmShortcuts{gap:8px;flex-wrap:wrap}.vmBar.bottom{border-top:1px solid #273855;background:#132138;padding-block:7px}
+.vmBar small,.vmBar .led{color:#adbfda}.vmBar .led,.vmMembers .led{margin:0 5px 0 1px}
+.vmBar .btn{background:#22344f;box-shadow:none;border-color:#334866;color:#d2e1fa;min-height:29px;font:500 .83rem/1.25 "Segoe UI","Microsoft YaHei",sans-serif}
+.vmBar .btn:hover{background:#2b466c;border-color:#3f5d83}.vmBar .iconBtn{width:30px;height:30px;background:transparent;border-color:transparent}
+.vmBar .iconBtn .ic{width:17px}
+.vmIdle{position:relative;isolation:isolate;flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;color:white;padding:26px 17px;background:radial-gradient(ellipse at 50% 40%,#183357,#0c1728 74%)}
+.vmIdle:before{content:"";inset:0;position:absolute;z-index:-1;background-image:radial-gradient(#93bafb14 1px,transparent 1px);background-size:17px 17px}
+.vmIdle h2{color:white;font:550 clamp(1.05rem,2vw,1.4rem)/1.6 var(--mono),monospace}
+.vmSymbol{width:65px;height:59px;display:grid;place-items:center;border:1px solid #456998;border-radius:15px;background:#294c7980;color:#9bc7ff;margin-bottom:19px}
+.vmIdle p{color:#bdcee4;margin:12px auto 22px;font-size:.97rem;line-height:1.9}
+.vmIdle small{color:#94a9c5;margin-top:18px;max-width:365px;line-height:1.7}.vmIdle .btn{padding-inline:23px}
+.vmShortcuts{margin:15px 0 9px}
+.vmReason{font-size:.895rem;line-height:1.7;color:#63738c;margin-top:4px}
+.vmMembers{display:grid;gap:7px;margin-top:12px}
+.vmMembers button{font-family:var(--mono);justify-content:flex-start}.vmMembers button small{margin-left:auto;color:var(--mid);font:400 .81rem/1.2 'Microsoft YaHei',sans-serif}
+.vmMembers button.active{color:var(--blue);background:#f1f6ff;border-color:#aacaff}
+.vmSteps{padding-left:22px;color:#405470}.vmSteps li{margin-top:8px;line-height:1.7}
+#vmTerminal{position:relative;flex:1;overflow:auto;min-height:0;min-width:0;padding:8px;display:flex;scrollbar-color:#415475 #0c1728;outline:none}
+.xtermHost{margin:auto;flex:0 0 auto;min-width:100%;width:max-content;cursor:text}
+.xtermHost .xterm{padding:1px 4px;width:100%}.xtermHost .xterm-screen{margin:0 auto}
+.xtermHost .xterm-helper-textarea{padding:0;border:0;min-height:0}
+#vmWarning:not(:empty){background:#fff5e2;color:#99501a;font-size:.85rem;padding:11px 15px;margin-top:11px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.screen.following #virtualPointer{opacity:.43}
+.screen:has(#shellForm) #virtualPointer,.screen:has(#editArea) #virtualPointer{display:none}
+.netPath{color:#bdd6f6;background:#1e324d;border-radius:9px 9px 0 0;justify-content:space-between;gap:8px;padding:11px 14px;font:500 .84rem var(--mono),monospace;overflow-wrap:anywhere;margin-top:16px}
+.netPath span{gap:8px;min-width:0}.netPath span:last-child{color:#9db1cc}
+#netSource{margin:0;display:block;border-radius:0 0 9px 9px;white-space:pre;min-height:270px}
+.textTools{margin:10px auto;font-size:.865rem;color:#65758e;flex-wrap:wrap}
+#netResult:not(:empty){margin-top:14px}
+#netResult pre{white-space:pre-wrap;font:inherit}
+.netTry{background:#fff4da;color:#733e16;font-size:.9rem;padding:8px 14px;border-radius:6px;gap:7px;flex-wrap:wrap;margin:10px 0 0}
+.netTry span{flex:1}.netTry b{font-variant-numeric:tabular-nums}
+.screen .netTry{margin:0;border-radius:0;flex:none}
+.wanCard{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:12px 18px;background:white}
+.wanCard h3{margin:0}.wanRoute{margin:6px auto 12px;justify-content:space-evenly;max-width:670px}
+.wanPart{flex:0 1 110px;min-width:0;flex-direction:column;text-align:center;line-height:1.48}
+.wanPart b{font-size:.87rem;font-weight:600}.wanPart small,.wanNote{font-size:.8rem;color:#677b95}.wanPart>.ic{color:#3979de}
+.wanPart .art{width:69px;height:37px}
+.wanCable{min-width:53px;flex:1 1 115px;border:none;background:#fff;cursor:pointer;display:flex;flex-direction:column;gap:7px;align-items:center;position:relative;color:#78869d;padding:7px 9px;font-size:.84rem;border-radius:8px}
+.wanCable:hover{background:#edf4ff}.wanCable small{color:var(--blue);font-size:.81rem}
+.wanCable i{width:100%;height:0;border:1px dashed #9baac0;position:relative}
+.wanCable.plugged i{border:2px solid #4387eb;border-radius:4px}
+.wanCable i:before,.wanCable i:after{content:'';position:absolute;top:-6px;left:-1px;height:11px;width:16px;background:linear-gradient(90deg,#bbc9dc 0 33%,#71839e 34% 60%,currentColor 61%);border:1px solid #9baecc;border-radius:2px}
+.wanCable i:after{left:auto;right:-1px;transform:rotate(180deg)}
+.wanCable.plugged i:before,.wanCable.plugged i:after{color:#347fe0;border-color:#4387eb}
+.wanNote{gap:10px;line-height:1.6}.wanNote .pill{white-space:nowrap}
+@media(max-width:670px){
+ .vmBar{padding:8px;gap:5px}.vmBar>div{gap:5px}.vmBar.bottom{justify-content:center}
+ .vmBar small{font-size:.76rem}.vmIdle h2{font-size:1rem}
+ .wanCard{padding:12px 9px}.wanRoute{gap:1px}.wanPart .art{width:56px}.wanPart b{font-size:.76rem}.wanPart small{font-size:.72rem}
+ .wanCable{padding-inline:1px;font-size:.76rem}.wanCable small{font-size:.73rem}
+ .wanNote{align-items:flex-start}.netPath{font-size:.77rem}.netPath span:last-child{display:none}
+ .modeSwitch .btn{padding-inline:9px}
+}
+@media(min-width:1021px) and (max-height:880px){.deviceFoot .sceneBtn{min-height:30px;padding-block:5px}.deviceFoot{padding-block:7px}}
+

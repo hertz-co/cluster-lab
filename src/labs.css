@@ -1,0 +1,70 @@
+/* Virtual patch bay */
+.btn.showSmall{display:none}.lineForm{margin:13px 0;flex-wrap:nowrap}.lineForm input{flex:1}.alignEnd{align-items:flex-end}
+.tableWrap{overflow:auto;max-width:100%}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{text-align:left;padding:11px 12px;font-size:.855rem;border-bottom:1px solid #e8edf5}
+th{color:#64738a;background:#f6f8fb;font-weight:570}td{color:var(--mid)}
+td.mono{font-size:.826rem}td .btn.ghost.tiny{padding-inline:3px}tr:last-child td{border-bottom:none}
+.networkView:has(#patchPanel){display:flex;flex-direction:column}
+.wireTool,.wireMode,.pageLine,.wireTip,.laneTitle,.jackLine,.patchName,.portUnit,.networkBottom{display:flex;align-items:center}
+.wireTool{justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:13px}
+.wireMode,.networkBottom{gap:8px;flex-wrap:wrap}.wireMode .btn{padding:4px 10px;font-size:.85rem;min-height:39px}
+.wireMode .btn.active{border-color:#a6c6ff;color:var(--blue);background:var(--soft)}
+.wireMode .art{width:42px}
+.patchBay{position:relative;flex:1;min-height:416px;display:flex;flex-direction:column;border:1px solid #dce4ef;overflow:hidden;border-radius:13px;background-color:#f9fbfe}
+.networkBottom{margin-top:16px;gap:10px}.networkBottom .btn{flex:auto}
+.wireScroll{overflow-x:auto;min-height:0;flex:1;display:flex;overscroll-behavior-x:contain}
+#patchPanel{position:relative;flex:1;min-width:546px;padding:22px 19px;display:flex;flex-direction:column;justify-content:space-between}
+.swRows,.rackRows{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.switchBlock,.patchServer{background:white;border-radius:11px;border:1px solid #d9e2ee;padding:13px 11px 6px;box-shadow:0 4px 9px #2546710b;position:relative}
+.patchServer{padding:9px 9px 8px}.patchServer.chosen{border-color:#83acff;box-shadow:0 0 0 2px #367bff12}
+.laneTitle{gap:7px;line-height:1.35}.laneTitle strong{font-size:.92rem}.laneTitle i{height:9px;width:9px;border-radius:50%;background:var(--color)}
+.laneName.btn{background:transparent;border-color:transparent;min-height:0;margin-left:auto;padding:1px 4px;font-size:.83rem;color:var(--muted)}
+.laneIntro{font-size:.78rem;color:var(--muted);margin:3px 0 11px}
+.portUnit{background:linear-gradient(175deg,#536374,#233147);padding:7px 5px 9px;box-shadow:inset 0 -3px 0 #111c2d,inset 0 1px 0 #788798;justify-content:space-evenly;border-radius:6px;gap:1px}
+.portUnit.unpowered{filter:grayscale(1) brightness(.68)}
+.portButton,.jackButton,.swPort{touch-action:none;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;flex:1;min-width:0;border-radius:4px;position:relative;z-index:2;line-height:1.2}
+.portButton{padding:1px 0 3px}.portButton:hover,.portButton.selected{background:#8299b6}
+.portButton small,.swPort small{color:#ecf3ff;font-size:.755rem;font-family:var(--mono)}
+.plugSlot{display:block;width:23px;height:18px;border:2px solid #9dabbd;background:#101825;box-shadow:inset 0 2px 1px #0a111b,0 1px 1px #13182441;position:relative;border-radius:2px;transition:box-shadow .12s}
+.plugSlot.rjJack:before{content:"";position:absolute;left:3px;right:3px;top:2px;height:3px;background:repeating-linear-gradient(90deg,#f6cd65 0 1px,transparent 1px 2px)}
+.plugSlot.rjJack:after{content:"";position:absolute;bottom:0;left:50%;transform:translateX(-50%);height:3px;width:8px;border:solid #77859a;border-width:1px 4px 0}
+.plugSlot.sfpJack{height:15px;margin-block:1.5px;border-color:#abbac7}
+.sfpJack:before{content:"";position:absolute;left:2px;right:2px;bottom:1px;height:2px;background:repeating-linear-gradient(90deg,#dbbb74 0 1px,transparent 1px 2px)}
+.sfpJack.hasSR:after{content:"";position:absolute;inset:1px;border:2px solid #6ac3e9;border-left-width:4px;border-right-width:4px}
+.plugSlot.linked{background:var(--color);border-color:#d8e5e9}.plugSlot.linked i{display:block;position:absolute;right:-3px;top:-4px;width:6px;height:6px;border-radius:50%;background:#5cfa9e;box-shadow:0 0 2px 1px #428369;z-index:3}
+.jackButton .plugSlot{width:29px;height:22px;border-width:3px}
+.jackButton .sfpJack{height:19px}
+.jackButton small{color:#475b74;font-weight:580;font-size:.77rem}
+.pageLine{justify-content:center;gap:6px;margin-top:4px;font-size:.78rem;color:#77859a}
+.pageLine .iconBtn{width:23px;height:23px}.pageLine .iconBtn svg{width:15px}
+.jackLine{justify-content:space-around;padding-bottom:9px;border-bottom:1px solid var(--line)}
+.jackButton{padding:6px 3px}.jackButton.selected,.jackButton:hover{box-shadow:inset 0 0 0 1.5px var(--color);background:#edf5fc}
+.patchName{justify-content:center;gap:9px;padding-top:9px;font-size:.91rem;font-weight:620;width:100%}.patchName span{white-space:nowrap;max-width:60%;text-overflow:ellipsis;overflow:hidden}
+.chosen .patchName,.patchName:hover{color:var(--blue)}.patchName .art{width:42px}
+#wireSvg{position:absolute;inset:0;z-index:1;pointer-events:none;width:100%;height:100%}
+.wireTip{gap:7px;padding:12px 18px;min-height:47px;border-top:1px solid var(--line);color:#65758d;font-size:.84rem;background:#fff}
+.wireTip .pageLine{margin-left:auto;margin-top:0}.wireTip>span{min-width:0}
+.linkSummary{margin-top:15px;background:#f8fafc;border-radius:9px;border:1px solid #e2e8f0;border-left:3px solid var(--color);padding:12px 13px}
+.linkSummary strong{font-size:.9rem}.portMeta{color:#51627c;font-size:.835rem;line-height:1.55;margin-top:5px}.linkSummary .row{margin-top:11px;gap:6px}
+.linkSummary .btn.tiny{padding-inline:8px}
+.linkSummary p.small{line-height:1.5;color:#a76510;margin-top:8px}
+.switchPortList{margin:17px 0;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px 5px;padding:15px;background:linear-gradient(175deg,#38475a,#202e42);border-radius:10px;box-shadow:inset 0 -4px 0 #142032}
+.swPort{height:47px;padding:5px 2px;flex-direction:column-reverse;border:1px solid transparent;touch-action:auto}
+.swPort:hover,.swPort.chosen{background:#596f91;border-color:#9dc1ff}
+.swPort:not(.otherVlan) small{color:#b8d0ff;border-bottom:2px solid var(--color)}
+.swPort .plugSlot{margin:0}
+.swView .art{width:57px}.ipCard .codebox{margin-top:17px}
+@media(max-width:1260px){
+ #patchPanel{padding-inline:11px}.swRows,.rackRows{gap:9px}.switchBlock{padding-inline:8px}.portUnit{padding-inline:2px}
+ .wireMode{gap:5px}.wireMode .btn{padding-inline:7px}.networkBottom{gap:7px}.networkBottom .btn{font-size:.82rem;gap:5px;padding-inline:10px}
+ .switchPortList{gap:5px;padding:10px}
+ .linkSummary{padding:10px}.plugSlot{width:21px}
+}
+@media(max-width:1020px){.btn.showSmall{display:inline-flex}}
+@media(max-width:630px){
+ .switchPortList{grid-template-columns:repeat(8,minmax(0,1fr))}
+ .wireTool{margin-bottom:8px}.wireMode .art{display:none}.wireMode .btn{font-size:.78rem;min-height:34px;padding:5px 7px}.wireMode .ic{width:14px}
+ .wireTip{flex-wrap:wrap;padding:10px 12px}.networkBottom{display:grid;grid-template-columns:1fr 1fr}
+ .patchBay{min-height:430px}.swView>.spread{flex-wrap:wrap}
+ .networkView .sectionTitle h2{font-size:1rem}.wireTool>.btn{font-size:.75rem;padding-inline:3px;gap:2px}
+}
+@media(max-width:420px){.switchPortList{grid-template-columns:repeat(6,minmax(0,1fr))}.wireMode .btn{padding-inline:5px}.wireMode .ic{display:none}.networkView .sectionTitle .btn{padding-inline:7px}}

@@ -1,0 +1,57 @@
+/* Cluster management and guidance */
+details{margin-top:18px;background:#f6f8fc;padding:11px 14px;border-radius:9px}
+summary{cursor:pointer;font-weight:570;font-size:.915rem;color:#344966;line-height:1.5}
+details[open] summary{color:var(--blue);margin-bottom:10px}
+details p{font-size:.9rem}.manualBody{margin-top:17px}
+.manualBody h3{margin:21px 0 9px}.manualBody h3:first-child{margin-top:0}.manualBody ul{padding-left:22px}
+.manualBody li{margin:7px 0;color:#42516a}.manualBody table{margin-bottom:15px}.manualBody .tableWrap+p{margin-top:12px}
+.tutorials details{margin-top:9px;background:#fff;border:1px solid #e0e7f1}
+.tutorials .btn{margin:7px 0 1px;padding-inline:2px}
+.tutorials p,.manualBody p{font-size:.925rem}
+.presets,.setupList,.members{display:flex;flex-direction:column;gap:10px;margin-top:17px}
+.presets button,.setupList label,.member,.saveRow{display:flex;gap:14px;align-items:center;border-radius:11px;border:1px solid var(--line);padding:13px 15px;background:#fff}
+.presets button:hover,.setupList label:hover,.member:hover{border-color:#a7c8ff;background:#f3f7ff}
+.presets .art{width:78px}.presets span,.setupList label>span:nth-child(2),.member>span:nth-child(2){display:flex;flex:1;min-width:0;flex-direction:column;gap:3px;font-size:.925rem;line-height:1.6;overflow-wrap:anywhere}
+.setupList label,.member{cursor:pointer}.setupList{gap:6px}.setupList label{padding:9px 13px}
+.setupList .pill,.member .pill{margin-left:auto}
+.saveRow{justify-content:space-between;flex-wrap:wrap}.saveRow+.saveRow{margin-top:11px}
+.moreGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.moreGrid .btn{justify-content:flex-start;padding:15px;font-weight:540;gap:12px}
+.moreGrid .ic{color:#526c9e}
+.timeline>div{padding:12px 0;display:grid;grid-template-columns:72px 96px minmax(0,1fr);gap:10px;border-bottom:1px solid var(--line);font-size:.87rem;color:#40516c}
+.timeline time{font-family:var(--mono);color:#7589a0}.timeline span,.timeline b{overflow-wrap:anywhere}
+.timeline>div:last-child{border:0}
+.bmcDiagram{display:flex;align-items:center;justify-content:center;padding:25px 10px 17px;background:#f6f8fc;border-radius:10px;margin-bottom:14px}
+.bmcDiagram>div{width:26%;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;text-align:center}
+.bmcDiagram .art{width:min(90%,90px)}.bmcDiagram span{font-weight:585;font-size:.93rem;overflow-wrap:anywhere;max-width:100%}
+.bmcDiagram>i{width:12%;border-top:2px dashed #becbdb;transform:translateY(-24px)}
+.bmcDiagram>i.ready{border-top:3px solid #9373d9}.bmcDiagram small{font-size:.82rem}.bmcDiagram+div{margin-bottom:9px}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:17px}
+.metric{background:#fff;border:1px solid var(--line);border-radius:11px;padding:15px 18px;min-width:0}
+.metric>small{font-size:.86rem;display:flex;align-items:center;gap:8px}
+.metric .ic{color:#437bea}.metric strong{display:block;font-size:1.51rem;line-height:1.3;letter-spacing:-.015em;font-weight:620;margin-top:8px}
+.metric strong small{font-weight:490;font-size:.86rem}
+.productInline{display:flex;gap:15px;align-items:center}.productInline .art{width:73px}.productInline h3{overflow-wrap:anywhere}
+.card>.spread+.row,.card>.tableWrap+.row{margin-top:16px}.card>.row+p{margin-top:14px}.subsection>p+.stack{margin-top:14px}
+.deployList{margin-top:10px}
+.deployRow{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:14px;padding:18px 0;border-top:1px solid #e9eef6}
+.deployRow:first-child{border-top:0}.deployRow.active h3{color:var(--blue)}
+.deployNo{border-radius:50%;height:28px;width:28px;font-size:.85rem;color:#5b7094;background:#f0f4fa;display:grid;place-items:center}
+.active .deployNo{background:var(--blue);color:#fff}.deployNo.ready{background:#e2f8ef;color:#008766}
+.deployRow p{font-size:.865rem;line-height:1.65;color:#657590;margin-top:4px}
+.deployRow h3{font-size:.948rem}.deployRow .btn{min-width:103px}
+.job{padding:17px 0;border-bottom:1px solid #ebeff7}.job:last-child{border-bottom:0;padding-bottom:0}.job h3{font-size:.965rem}
+.jobInfo{font-size:.88rem;color:#65748c;margin:7px 0 12px;overflow-wrap:anywhere}.job .progress{margin:12px 0 15px}
+@media(max-width:1200px){
+ .metric{padding:13px 12px}.metrics{gap:9px}.metric strong{font-size:1.35rem}
+ .deployRow{gap:11px}.deployRow .btn{min-width:0}
+}
+@media(max-width:600px){
+ .metrics{gap:7px}.metric{padding:10px 9px}.metric .ic{display:none}.metric strong{font-size:1.19rem}.metric>small,.metric strong small{font-size:.785rem}
+ .productInline .art{width:41px}.productInline{gap:8px}.deployRow{grid-template-columns:auto 1fr;align-items:flex-start;gap:10px}
+ .deployRow .btn{grid-column:2;justify-self:start}.bmcDiagram span,.bmcDiagram small{font-size:.73rem;overflow-wrap:anywhere}
+ .setupList label,.member{gap:9px;padding:9px}.setupList .pill{font-size:.75rem;padding-inline:5px}.moreGrid{gap:9px}.moreGrid .btn{gap:7px;padding:13px 9px}
+ .timeline>div{grid-template-columns:65px 1fr;gap:5px 11px;font-size:.83rem}.timeline span{grid-column:1/-1}
+ .presets .art{width:54px}.presets button{padding:11px}
+ .manualBody .segments{width:100%}
+}
+@media(max-height:600px) and (min-width:831px){:root{--top:52px}.stepBtn{min-height:40px}.guideFoot{padding-block:7px}}

@@ -1,0 +1,87 @@
+/* Workstation and simulated UEFI console */
+.kvmDevices{display:grid;grid-template-columns:1fr;gap:10px;margin-top:15px}
+.kvmDevices label{display:flex;align-items:center;gap:15px;padding:8px 15px;border:1px solid var(--line);background:#fafbfd;border-radius:10px;cursor:pointer}
+.kvmDevices label:has(input:checked){border-color:#a7c8ff;background:#f3f8ff}
+.kvmDevices span{display:flex;flex:1;flex-direction:column}.kvmDevices .art{width:65px}
+.bays{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin:18px 0}
+.bay{border-radius:6px;background:var(--pale);display:flex;align-items:center;justify-content:space-between;flex-direction:column;padding:10px 2px 5px;gap:6px;font:13px var(--mono);min-height:64px;color:var(--muted)}
+.bay.filled{background:#ecf3ff;color:var(--blue)}.bay .art{width:44px;max-width:100%}
+.desk{border:1px solid #dfe6f0;border-radius:14px;padding:clamp(13px,1.3vw,26px) clamp(20px,2.45vw,48px) 24px}
+.monitorBody{padding:12px 12px 0;border:1px solid #101b25;border-radius:12px;background:linear-gradient(159deg,#3e4753,#191f27 30%,#282f39 80%,#363f51);box-shadow:inset 0 2px 1px #ffffff4f,0 7px 14px #2638582a;position:relative}
+.screen{color:#dbe6f6;background:#0c1423;position:relative;width:100%;height:clamp(325px,42vh,544px);border-radius:3px;border:1px solid #060a11;display:flex;flex-direction:column;overflow:hidden;isolation:isolate;font-family:var(--mono),"Microsoft YaHei",sans-serif;font-size:.91rem;box-shadow:inset 0 0 18px #0002}
+.bezel{height:23px;display:flex;align-items:center;justify-content:center;color:#98a4b5;position:relative;font-weight:610;font-size:.78rem;letter-spacing:.025em}
+.bezel .led{position:absolute;right:4px;width:5px;height:5px}.bezel .led.on{background:#66f4a1;box-shadow:0 0 7px #70fdb3ad}
+.monitorStand{width:28%;height:37px;position:relative;margin:auto;filter:drop-shadow(0 3px 2px #19253830)}
+.monitorStand:before,.monitorStand:after{content:"";position:absolute}
+.monitorStand:before{inset:0 28% 7px;background:linear-gradient(#10151a,#505b69 70%,#293241);clip-path:polygon(6% 0,94% 0,100% 100%,0 100%)}
+.monitorStand:after{inset:auto 0 0;height:9px;border-radius:2px;background:linear-gradient(#758090,#505665 60%,#171f2a 70%);clip-path:polygon(8% 0,92% 0,100% 70%,100% 100%,0 100%,0 70%)}
+.noSignal{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:15px;text-align:center;padding:18px;background:radial-gradient(ellipse at center,#1c2841,#0e1422 75%);font-family:"Segoe UI","Microsoft YaHei",sans-serif}
+.noSignal>svg{color:#aec1e4}.noSignal h3{color:white;font-size:1.14rem}.noSignal p{font-size:.91rem;line-height:1.6;color:#b3c4dd}
+.noSignal .btn{margin-top:4px}
+.biosBar,.biosBottom{background:#174995;display:flex;gap:18px;align-items:center;padding:11px 19px;color:white;flex:none;font-weight:560}
+.biosBar b{font-weight:700;font-size:1rem}.biosBar small{margin-left:auto;color:#c5ddff}
+.biosBottom{padding-block:8px;background:#142c4c;font-size:.835rem;font-weight:400;color:#b2cceb}
+.biosText,.bootList{padding:clamp(16px,1.55vw,28px);flex:1;min-height:0;overflow:auto;line-height:1.6;display:flex;flex-direction:column;align-items:flex-start;justify-content:safe center;gap:13px}
+.firmwareLogo{font-size:clamp(1.15rem,1.65vw,1.7rem);color:#f2f6ff;font-family:"Segoe UI",sans-serif;letter-spacing:-.025em;font-weight:350}
+.biosText pre{white-space:pre-wrap;line-height:1.6;font-size:.9rem;color:#dbe3fb}.biosText p{color:#f2c16c;line-height:1.6}
+.biosText h3{color:#f4f7fc;font-size:1.04rem}
+.biosKey.btn{font-family:inherit;border:1px solid #547ab5;background:#223c62;color:#f0f6ff;font-size:.87rem;border-radius:5px;min-height:34px}
+.biosText em,.termSuccess{color:#69e6ad!important;font-style:normal}
+.bootList{align-items:stretch;gap:6px}.bootList h3{margin-bottom:6px}
+.bootOption{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 13px;border-radius:4px;color:#e8f1ff}
+.bootOption span{font-size:.82rem;color:#9bded8;text-align:right}.bootOption span.cut{color:#91a5c0}.bootOption.active{background:#2858ae}.bootOption.active span{color:#e4ebff}
+.bootOption:hover{background:#244068}.bootOption b{font-weight:510}
+.osInstallProgress{width:100%;height:8px;background:#2c3d54;border-radius:6px;overflow:hidden}.osInstallProgress i{display:block;height:100%;background:#50d59e;transition:width .2s}
+#virtualPointer{position:absolute;pointer-events:none;z-index:5;filter:drop-shadow(1px 3px 1px #0005);transform:translate(-4px,-4px)}
+#virtualPointer svg{fill:white;stroke:#131d2a;stroke-width:1.4}
+.desktopIO{display:flex;align-items:center;gap:clamp(12px,1.65vw,26px);justify-content:center;margin:17px auto 0;max-width:925px}
+.keyboardBox{background:linear-gradient(147deg,#596271,#323a46);border:1px solid #29313b;padding:10px;border-radius:10px;box-shadow:inset 0 2px 1px #8490a3,0 4px 0 #141c27,0 8px 13px #142d4d30;display:flex;flex-direction:column;gap:5px;min-width:0;flex:1}
+.keyRow{display:flex;gap:4px;justify-content:space-between}
+.key{background:linear-gradient(#364250,#202a36);min-width:0;flex:1;height:clamp(22px,2.8vh,31px);font-size:.765rem;font-family:var(--mono);color:#edf2fb;display:grid;place-items:center;border-radius:4px;box-shadow:0 2px 1px #101a29,inset 0 1px 0 #69798c;white-space:nowrap;line-height:1.2}
+.r0{margin-bottom:2px}.r0 .key{font-size:.75rem;height:21px}
+.key.accent{background:linear-gradient(#397ff9,#1d51d0);box-shadow:0 2px 1px #14253c,inset 0 1px 0 #97b7ff}
+.key.Backspace,.key.CapsLock,.key.Enter,.key.Shift,.key.CtrlC{flex:1.75}.key.Tab{flex:1.45}.key.Space{flex:6}
+.key:hover,.key.held{background:#3c6fa8;color:white}
+.key:active{transform:translateY(2px);box-shadow:inset 0 2px 2px #0003}
+.mousePad{width:clamp(73px,6.3vw,105px);flex:none}
+.mouseShell{height:clamp(123px,16vh,168px);width:100%;border-radius:48% 48% 46% 46% / 31% 31% 51% 51%;background:linear-gradient(120deg,#515c6a,#26313e 60%,#171f2a);position:relative;box-shadow:inset 1px 2px 2px #8d97a6,inset -3px -4px 0 #0f1520,0 6px 10px #1a2a4140;overflow:hidden;border:1px solid #242f3d}
+.mouseShell button{position:absolute;top:0;left:0;right:50%;height:43%;background:linear-gradient(to bottom,#ffffff28,#ffffff08);border-bottom:1px solid #131c25}
+.mouseShell button+button{left:50%;right:0;border-left:1px solid #101923}.mouseShell button:hover{background:#4d87cc80}
+.wheel{position:absolute;top:10%;left:50%;width:15%;height:22%;border:3px solid #151e2b;border-radius:18px;background:repeating-linear-gradient(#384252 0 2px,#8893a1 2px 3px);transform:translateX(-50%);pointer-events:none}
+#touchPad{position:absolute;inset:43% 0 0;display:flex;align-items:center;padding-top:8%;flex-direction:column;color:#aebdce;font-size:.76rem;cursor:move;touch-action:none;user-select:none;gap:4px}
+#touchPad:hover{color:white}
+.deviceOff{opacity:.46;filter:grayscale(.7)}
+.quickKeys{display:flex;gap:7px;flex-wrap:wrap;align-items:center;justify-content:flex-start;margin:16px 0 3px}
+.quickKeys .btn{flex:auto}.taskList{margin-top:10px;display:flex;flex-direction:column;gap:4px}
+.taskList .btn{justify-content:flex-start;text-align:left;border-color:transparent;background:transparent;font-size:.875rem;min-height:36px;padding:6px 5px}
+.taskList .btn.complete{opacity:1;color:var(--green)}
+.taskList .btn.next{color:var(--blue);background:var(--soft)}
+.linux{background:#10192a}.termTop{background:#1a2940;border-bottom:1px solid #354258;color:#afc3dd;display:flex;align-items:center;gap:9px;padding:7px 14px;font-size:.8rem}
+.termTop .btn{margin-left:auto;color:#c1d3e7;min-height:24px;height:24px;width:26px}
+.termOut{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;padding:14px 17px 8px;cursor:text;scrollbar-color:#415475 transparent}
+.termOut pre,.termOut p,.termLine input,.termLine{white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--mono),"Microsoft YaHei",monospace;line-height:1.55;font-size:.894rem;letter-spacing:0}
+.termOut p{color:#c5d4e8}.termOut .prompt,.termLine .prompt{color:#73e3b6}.termOut pre{color:#f2f7ff;margin:2px 0 10px}
+.termOut .quiet{color:#8eaccf;margin-bottom:8px}.termLine{display:flex;align-items:center;gap:6px;padding:1px 17px 13px}
+.termLine input{border:none;background:transparent;padding:1px;width:0;min-width:0;flex:1;color:#fff;box-shadow:none;outline:none;white-space:nowrap;caret-color:#71e1ad}
+.termLine .btn{padding:4px 9px;min-height:27px;background:#2c4368;color:#cce1ff;border:1px solid #3c5581}
+.cmds{display:flex;gap:7px;flex-wrap:wrap}.cmds .btn{font-family:var(--mono);font-size:.86rem}
+@media(max-height:790px){
+ .desk{padding-top:13px;padding-bottom:17px}.monitorStand{height:27px}.desktopIO{margin-top:11px}.keyboardBox{padding:8px}.screen{height:315px}
+ .biosText,.bootList{gap:8px;padding:11px 18px}.biosBar,.biosBottom{padding-block:6px}.quickKeys{margin-top:11px}.monitorBody{padding:9px 9px 0}.bezel{height:19px}
+}
+@media(max-width:1210px){
+ .desk{padding-inline:14px}.desktopIO{gap:13px}.keyboardBox{padding:7px}.keyRow{gap:3px}.mousePad{width:68px}.key{font-size:.735rem}
+}
+@media(max-width:640px){
+ .desk{padding:9px 7px 13px}.screen{height:345px}.monitorBody{padding:6px 6px 0}.bezel{height:18px;font-size:.72rem}.monitorStand{height:25px}
+ .biosText pre,.termOut pre,.termOut p,.termLine,.termLine input{font-size:.785rem}
+ .biosBar,.biosBottom{font-size:.735rem;gap:9px;padding:7px 10px}.biosBar b{font-size:.855rem}.biosText,.bootList{padding:12px 10px}
+ .biosKey.btn{font-size:.785rem;min-height:30px;padding:6px 8px}.bootOption{align-items:flex-start;flex-direction:column;font-size:.815rem;gap:5px;padding:6px 8px}
+ .termTop{padding:6px 9px;gap:6px;font-size:.775rem}.termLine{gap:4px;padding:1px 8px 7px}.termOut{padding:10px}
+ .desktopIO{display:grid;grid-template-columns:1fr;margin-top:12px;gap:13px}.keyboardBox{padding:6px 4px;gap:4px}
+ .keyRow{gap:2px}.key,.r0 .key{font-size:clamp(10px,2.65vw,13px);height:24px}.key.CapsLock,.key.Enter,.key.Shift{flex:2.1}
+ .mousePad{width:100%}.mouseShell{border-radius:10px;height:54px;display:grid;grid-template-columns:22% 56% 22%}
+ .mouseShell button,.mouseShell button+button,#touchPad{position:static;inset:auto;height:100%;font-size:.79rem;display:flex;align-items:center;justify-content:center;color:#d3ddee}
+ .mouseShell button:first-child:after{content:'左键'}.mouseShell button+button:after{content:'右键'}.mouseShell button+button{grid-column:3;grid-row:1}
+ .wheel{display:none}#touchPad{grid-column:2;grid-row:1;padding:0;flex-direction:row;gap:6px;background:#ffffff0b}.bays{gap:2px}
+}

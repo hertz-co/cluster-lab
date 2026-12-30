@@ -1,0 +1,22 @@
+network:
+  version: 2
+  ethernets:
+    eno4:
+      match:
+        macaddress: "52:54:00:4c:89:03"
+      set-name: eno4
+      optional: true
+      dhcp4: false
+      addresses: [192.168.137.13/24]
+      routes:
+        - to: default
+          via: 192.168.137.1
+      nameservers:
+        addresses: [192.168.137.2]
+    enp17s0f0:
+      match:
+        macaddress: "52:54:00:4c:04:03"
+      set-name: enp17s0f0
+      optional: true
+      dhcp4: false
+      addresses: [192.168.4.13/24]
