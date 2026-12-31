@@ -84,10 +84,32 @@ function terminalScreen(n){
     <input id="cmdline" aria-label="离线 Linux 命令行" spellcheck="false" maxlength="8192" autocomplete="off" autocapitalize="off" ${!hasKeyboard(n)?'disabled placeholder="未接键盘"':''}>
     ${act('runCmd','执行','tiny','','',!hasKeyboard(n))}</form>`;
 }
+function rememberPrompt(el){
+  // The selected node may already have changed while the previous DOM is still visible.
+  if(el?.line)Object.assign(el.line,{value:el.value,start:el.selectionStart,end:el.selectionEnd});
+}
+function mountPrompt(n,el){
+  const host=shellHost(n);
+  let line=promptDrafts.get(n);
+  if(line?.host!==host){
+    line={host,index:0,scratch:'',value:'',start:0,end:0};promptDrafts.set(n,line);
+  }
+  el.line=line;el.value=line.value;el.setSelectionRange(line.start,line.end);
+  el.oninput=()=>{line.index=0;line.scratch=''};
+}
+function setPrompt(n,value=''){
+  const line={host:shellHost(n),index:0,scratch:'',value,start:value.length,end:value.length};
+  const el=$('#cmdline');
+  promptDrafts.set(n,line);
+  if(el&&n===current())mountPrompt(n,el);
+}
 function historyMove(n,d){
-  const el=$('#cmdline');if(!el)return;
-  ui.terminalIndex=bound(ui.terminalIndex+d,0,n.shell.length);
-  el.value=ui.terminalIndex?n.shell[n.shell.length-ui.terminalIndex].cmd:'';ui.terminalDraft=el.value;el.focus();el.setSelectionRange(el.value.length,el.value.length);
+  const el=$('#cmdline');if(!el?.line)return;
+  const line=el.line;
+  if(!line.index)line.scratch=el.value;
+  line.index=bound(line.index+d,0,n.shell.length);
+  el.value=line.index?n.shell[n.shell.length-line.index].cmd:line.scratch;
+  el.focus();el.setSelectionRange(el.value.length,el.value.length);
 }
 function completeCmd(el){shellComplete(el)}
 function resolveTarget(src,str){return unwrapHost(src,str)}
@@ -191,8 +213,8 @@ sda    disk  ${driveSize(src)} GB
 }
 document.addEventListener('submit',e=>{if(e.target.id==='shellForm'){e.preventDefault();submitCommand(current(),txt('cmdline'))}});
 document.addEventListener('keydown',e=>{
-  if(e.target.id!=='cmdline')return;
-  if(e.key==='Enter'&&!e.isComposing){e.preventDefault();submitCommand(current(),txt('cmdline'))}
+  if(e.target.id!=='cmdline'||e.isComposing)return;
+  if(e.key==='Enter'){e.preventDefault();submitCommand(current(),txt('cmdline'))}
   if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();historyMove(current(),e.key==='ArrowUp'?1:-1)}
   if(e.key==='Tab'&&!e.shiftKey&&e.target.value){e.preventDefault();completeCmd(e.target)}
   if(['F1','F12'].includes(e.key)){e.preventDefault();sendKey(current(),e.key)}
@@ -263,7 +285,7 @@ function bmcPane(n){
 const systemActions={
   initialize(n){initDialog(n)},applyEnv(n){applyEnv(n)},benchmark(n){benchDialog(n)},runBench(){runBench()},
   cmdHelp(n){shellNotebook('base',false)},focusLine(){if(!window.getSelection().toString())$('#cmdline')?.focus()},
-  fillCmd(n,id){closeDialog();if($('#cmdline')){$('#cmdline').value=commandList[+id];$('#cmdline').focus()}},
+  fillCmd(n,id){closeDialog();if($('#cmdline')){setPrompt(n,commandList[+id]);$('#cmdline').focus()}},
   runCmd(n){submitCommand(n,txt('cmdline'))},
   connectImm(n){commit('已接入 IMM2 专用网',()=>autoWire(n,['oob']))},
   bmcApply(n){

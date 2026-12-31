@@ -2,7 +2,7 @@
 // this ephemeral capability, and the browser must also match the exact origin.
 const vmToken=location.hostname==='127.0.0.1'?document.querySelector('meta[name="clusterlab-serial"]')?.content:'';
 const realAvailable=()=>!!vmToken;
-const vmState={sessions:new Map(),nodes:[],signature:'',status:{},network:'',running:false,polling:false,timer:0,syncTimer:0,broken:'',pending:false,queue:Promise.resolve()};
+const vmState={sessions:new Map(),nodes:[],signature:'',status:{},network:'',running:false,polling:false,timer:0,syncTimer:0,broken:'',pending:false};
 const vmLabel=n=>num(n.id);
 const guestListView=()=>!!vmToken&&(ui.real&&['console','slurm','wire'].includes(ui.view)||ui.view==='bmc'&&ui.bmcTab==='guests'&&bmcOnline(current()));
 const liveGuest=n=>n&&vmState.nodes.find(x=>x.id===n.id);
@@ -24,7 +24,8 @@ function virtualNetwork(){
   return {ports:state.nodes.map(linksForVM),wan:!!(s.cisco&&s.ics&&s.laptop&&s.wan!==false)};
 }
 async function syncVM(force=false){
-  if(!vmToken||!vmState.running)return;
+  // A stale rack in another tab must not disconnect the current guests.
+  if(!vmToken||!vmState.running||savePaused())return;
   let body=virtualNetwork(),sig=JSON.stringify(body);
   if(!force&&vmState.network===sig)return;
   vmState.network=sig;
@@ -39,11 +40,16 @@ function sendBytes(id,bytes){
   if(bytes.length>64000)return fail('请分段粘贴，每段小于 64 KB。');
   const s=vmState.sessions.get(id);
   if(!nodeBy(id)||!vmUp(nodeBy(id))||!s?.nonce)return fail('请先等待虚拟机串口就绪。');
-  for(let i=0;i<bytes.length;i+=8192){
-    let part=bytes.subarray(i,i+8192),data=btoa(String.fromCharCode(...part));
-    vmState.queue=vmState.queue.then(()=>rpc('input',{id,data})).catch(e=>toast(e.message,false));
-  }
-  planVMPoll(28);
+  const nonce=s.nonce;
+  // Serialize each guest independently. Abort the rest of a paste on failure.
+  s.queue=s.queue.then(async()=>{
+    for(let i=0;i<bytes.length;i+=8192){
+      if(nonce!==s.nonce)return;
+      const data=btoa(String.fromCharCode(...bytes.subarray(i,i+8192)));
+      await rpc('input',{id,nonce,data});
+    }
+    if(id===current().id)planVMPoll(28);
+  }).catch(e=>toast(vmLabel({id})+' · '+e.message,false));
 }
 const sendString=(id,s)=>sendBytes(id,new TextEncoder().encode(s));
 function getVMTerm(id){
@@ -54,7 +60,7 @@ function getVMTerm(id){
     cursorStyle:'block',scrollback:5500,allowProposedApi:false,convertEol:false,
     theme:{background:'#0c1728',foreground:'#e3ebf6',cursor:'#73efbd',selectionBackground:'#41628e',black:'#15223a',blue:'#86b5ff',brightBlue:'#89c8ff',red:'#ff796e',green:'#64e4ad',brightGreen:'#79edbb',yellow:'#f9c779',brightBlack:'#849ab7'}
   });
-  s={id,el,term,opened:false,pos:0,nonce:'',watch:null,observer:null};
+  s={id,el,term,opened:false,pos:0,nonce:'',queue:Promise.resolve(),observer:null};
   term.onData(data=>sendString(id,data));
   term.onBinary(data=>sendBytes(id,Uint8Array.from(data,ch=>ch.charCodeAt(0))));
   term.attachCustomKeyEventHandler(ev=>{
@@ -77,7 +83,7 @@ async function pollVM(){
   try{
     const data=await rpc('poll',{id,pos:s?.pos||0,nonce:s?.nonce||''});
     vmState.broken='';vmState.nodes=data.nodes;data.selectedId=id;vmState.status=data;
-    const changed=JSON.stringify(data.nodes.map(g=>[g.id,g.state,g.error,g.links,g.mode,g.media]))+String(data.installer)+String(data.wan)+String(data.gatewayError);
+    const changed=JSON.stringify(data.nodes.map(g=>[g.id,g.nonce,g.state,g.error,g.links,g.mode,g.media]))+String(data.installer)+String(data.wan)+String(data.gatewayError);
     if(changed!==vmState.signature){
       if(!$('#overlay').firstChild)vmState.signature=changed;
       if(active&&($('#vmTerminal')||$('#guestVGA'))&&!$('#overlay').firstChild)render();
@@ -88,6 +94,7 @@ async function pollVM(){
     if(data.nonce&&((active&&$('#vmTerminal')&&id===current().id)||s)){
       s=s||getVMTerm(id);
       if(data.nonce!==s.nonce){s.nonce=data.nonce;s.pos=0;s.term.reset()}
+      if(data.dropped)s.term.writeln('\r\n[串口历史已满，仅显示最近输出]');
       if(data.output){
         const raw=Uint8Array.from(atob(data.output),c=>c.charCodeAt(0));
         s.term.write(raw);s.pos=data.pos;delay=data.more?10:70;
@@ -132,6 +139,9 @@ function mountVM(){
   if(!vmState.running){
     vmState.running=true;syncVM().catch(e=>toast(e.message,false));planVMPoll(10);
   }
+  for(const s of vmState.sessions.values())if(s.observer&&!s.el.isConnected){
+    s.observer.disconnect();s.observer=null;
+  }
   updateVmLeds();mountGraphics(current());
   if(ui.real&&['console','slurm'].includes(ui.view)){
     attachTerm(current());planVMPoll(40);
@@ -142,8 +152,13 @@ function vmModeSwitch(){
 }
 function vmIntro(){
   dialog('本地 Ubuntu 实验室',`<div class="product">${art('rack')}<div><h3>Ubuntu Server 真实系统</h3><p>24.04 LTS 预装盘 · 22.04.5 原版 U 盘</p></div></div>
-    <p>当前页面为可独立运行的 HTML，包含本地 Bash 和集群模型。启动真实系统需要同一项目下的本地运行器。</p>
-    <ol class="vmSteps"><li>双击 <b>启动 Ubuntu 实验室.cmd</b>，保留启动窗口。</li><li>在本地页面选中节点，点击「启动虚拟机」。可选预装系统，或从虚拟 U 盘手动安装到空白盘。</li><li>预装系统出现 <code>asc@node001</code> 后直接输入命令。退出前执行 <code>sudo poweroff</code>，等待关机再关闭启动器。</li></ol>
+    <p>当前 HTML 可独立练习装机和命令。需要真实 Ubuntu 时，请在 Windows x64 电脑上完成以下步骤。</p>
+    <ol class="vmSteps">
+      <li><a href="https://github.com/hertz-co/cluster-lab/archive/refs/heads/main.zip" target="_blank" rel="noopener noreferrer">下载完整项目 ZIP</a> 并解压，准备 Node.js 22 或以上版本、Python 3.14。<a href="https://github.com/hertz-co/cluster-lab#readme" target="_blank" rel="noopener noreferrer">查看使用说明</a></li>
+      <li>双击 <b>启动 Ubuntu 实验室.cmd</b>。首次选 <b>1</b> 下载预装系统，选 <b>2</b> 另加 U 盘镜像。已有环境可直接打开。</li>
+      <li>保留启动窗口，在打开的本机网页选中节点，点击「启动虚拟机」。预装系统出现 <code>asc@node001</code> 后即可输入命令。</li>
+      <li>退出前执行 <code>sudo poweroff</code>，等待各节点关机后再关闭启动器。</li>
+    </ol>
     ${note('真实系统中的 /etc、软件包和用户数据保存在独立虚拟磁盘。网页静态版不连接你的 Windows 命令行。') }`,
     act('close','返回')+act('notebook:real','查看实机指令','','book'));
 }
@@ -206,6 +221,7 @@ async function promptVMStart(n,mode='base'){
 }
 async function doStartVM(n){
   if(vmState.pending||!vmToken)return;
+  if(savePaused())return fail('当前机架与自动存档不一致，请先在「本地存档」中选择要使用的接线和进度。');
   const mode=txt('vmDiskType','base');
   if(mode==='usb'&&$('#allowInstall')&&!$('#allowInstall').checked)return fail('请先核对手动装机盘，再确认从 U 盘引导。');
   if($('#vmCabling')?.checked){
@@ -216,6 +232,7 @@ async function doStartVM(n){
   ui.video??={};ui.video[n.id]=mode!=='base';
   closeDialog();vmState.pending=true;render();
   try{
+    if(savePaused())return fail('另一个页面已更新接线，请先在「本地存档」中选择进度。');
     await syncVM(true);await rpc('start',{id:n.id,mode},30000);
     planVMPoll(10);toast(vmLabel(n)+' 正在启动，等待'+(mode==='base'?'串口':'VGA')+'输出。');
   }catch(e){fail(e.message)}
@@ -234,8 +251,8 @@ const vmActions={
     closeDialog();render(true);
   },
   vmStart(n){promptVMStart(n)},vmConfirm(n,id){doStartVM(nodeBy(id))},
-  vmStop(n){rpc('stop',{id:n.id}).then(()=>{toast('已发送 ACPI 关机信号，等待系统停止。');planVMPoll(20)}).catch(e=>fail(e.message))},
-  vmKill(n){confirmLab('强制关闭 '+vmLabel(n),note('相当于立即切断该虚拟机电源，未写入磁盘的数据可能丢失。优先使用 sudo poweroff。','warn','alert'),()=>rpc('stop',{id:n.id,force:true}).then(()=>planVMPoll(20)).catch(e=>fail(e.message)),'强制断电',true)},
+  vmStop(n){rpc('stop',{id:n.id,nonce:liveGuest(n)?.nonce}).then(()=>{toast('已发送 ACPI 关机信号，等待系统停止。');planVMPoll(20)}).catch(e=>fail(e.message))},
+  vmKill(n){const nonce=liveGuest(n)?.nonce;confirmLab('强制关闭 '+vmLabel(n),note('相当于立即切断该虚拟机电源，未写入磁盘的数据可能丢失。优先使用 sudo poweroff。','warn','alert'),()=>rpc('stop',{id:n.id,nonce,force:true}).then(()=>planVMPoll(20)).catch(e=>fail(e.message)),'强制断电',true)},
   vmCtrl(n){sendString(n.id,'\x03');getVMTerm(n.id).term.focus()},
   vmCopy(n){let term=getVMTerm(n.id).term;return term.hasSelection()?copyText(term.getSelection()):toast('先在终端中拖动选择文字。')},
   vmPaste(){screenPaste()},

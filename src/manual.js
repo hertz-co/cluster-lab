@@ -58,13 +58,6 @@ function scenarios(){
   dialog('实验场景',`<p>切换时会替换离线实验与接线。可先存档，也可在切换后使用撤销。${vmToken?'不会替换 Ubuntu 虚拟磁盘，运行中的虚拟机可能断网。':''}</p>
     <div class="presets">${presets.map(([key,t,d,im])=>`<button data-act="loadScenario:${key}">${art(im)}<span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div>`,act('slots','本地存档','','drive')+act('close','返回'));
 }
-function slots(){
-  let body=range(3).map(i=>{
-    let item;try{item=JSON.parse(localStorage.getItem(labKey+'.save'+i)||'null')}catch{}
-    return `<div class="saveRow"><div><h3>存档 ${i}</h3><small>${item?safe(item.time)+' · '+item.state.nodes.length+' 台服务器':'空存档'}</small></div><div class="row">${act('writeSlot:'+i,item?'覆盖':'保存','tiny','drive')+act('readSlot:'+i,'读取','tiny','','',!item)}</div></div>`;
-  }).join('');
-  dialog('本地实验存档',body+note('自动保存与三个手动存档独立。存档只保留在当前浏览器和访问地址。保存时请等待安装结束。'),act('close','返回'));
-}
 function more(){
   dialog('实验工具',`<div class="moreGrid">
   ${act('undo','撤销','','undo','撤销上一步（Ctrl + Z）',!snapshots.length)+act('redo','重做','','redo','重做（Ctrl + Shift + Z）',!future.length)+act('slots','本地存档','','drive')+act('scenarios','实验场景','','layers')+act('batch','批量装机','','server')+act('benchmark','通信测试','','network')+act('chaos','故障练习','','wrench')+act('log','操作记录','','log')+act('report','下载实验报告','','download')+act('manual:refs','说明与资料','','book')}</div>`,act('close','返回'),'compact');
@@ -146,21 +139,6 @@ const manualActions={
     confirmLab('切换实验场景','<p>当前离线实验和接线将被替换，手动存档会保留。若有虚拟机正在运行，其网络可能中断。</p>',()=>{
       commit('已切换实验场景',()=>{scenario(key);resetUI();portPages={mg:0,fast:0,oob:0};Object.assign(ui,{real:false,view:key==='ready'?'slurm':'hardware',sched:key==='ready'?'queue':'setup',net:'patch',xray:false,tray:'all',bmcTab:'status',exploded:false})});
     },'载入场景');
-  },
-  slots(){slots()},
-  writeSlot(n,i){
-    if(state.nodes.some(x=>x.boot==='installing'))return fail('请等安装完成后再存档。');
-    const key=labKey+'.save'+i;
-    function write(){try{localStorage.setItem(key,JSON.stringify({time:new Date().toLocaleString('zh-CN'),state}));slots();toast('已写入存档 '+i)}catch{fail('浏览器存储不可用或空间不足。')}}
-    try{if(localStorage.getItem(key))return confirmLab('覆盖存档 '+i,'<p>仅替换这个手动存档。</p>',write,'覆盖',true)}catch{}
-    write();
-  },
-  readSlot(n,i){
-    try{
-      const slot=JSON.parse(localStorage.getItem(labKey+'.save'+i));
-      if(!slot||slot.state.version!==3)return fail('存档版本不兼容。');
-      confirmLab('读取存档 '+i,'<p>恢复 '+safe(slot.time)+' 的实验进度。可撤销。</p>',()=>commit('已读取存档 '+i,()=>{state=slot.state;resetUI();ui.view='hardware';ui.xray=false}));
-    }catch{fail('无法读取存档。')}
   },
   batch(){batchDialog()},
   batchApply(){

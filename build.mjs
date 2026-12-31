@@ -5,7 +5,7 @@ import {buildSync} from 'esbuild';
 import {Script,runInNewContext} from 'node:vm';
 process.chdir(fileURLToPath(new URL('.',import.meta.url)));
 const read = p => readFileSync('src/'+p,'utf8');
-const assets = ['icons','engine','geometry','machine','viewport','hardware','fixture','service','wiring','kvm','system','scheduler','disk','netfiles','live','video','perf-model','performance','measured','shell','operations','commands','slurm-cli','editor','notebook','real-bench','manual','app'];
+const assets = ['icons','engine','geometry','machine','viewport','hardware','fixture','service','wiring','kvm','system','scheduler','disk','netfiles','live','video','perf-model','performance','measured','shell','operations','commands','slurm-cli','editor','notebook','real-bench','storage','manual','app'];
 const source = assets.map(name=>'// '+name+'\n'+read(name+'.js')).join('\n\n');
 const bundle=buildSync({metafile:true,entryPoints:['src/vendor.js'],write:false,bundle:true,alias:{'node:zlib':'./src/zlib.js'},inject:['src/buffer.js'],platform:'browser',format:'iife',target:['chrome110','firefox115','safari16.4'],minify:true,globalName:'LabModules',legalComments:'inline',define:{'process.env.NODE_ENV':'"production"'}}); 
 const vendor=bundle.outputFiles[0].text;

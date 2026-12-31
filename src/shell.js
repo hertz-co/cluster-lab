@@ -29,9 +29,9 @@ function getPrompt(n){
 }
 function openShell(n,cmd='',topic='base'){
   if(!linux(n))return dialog('启动 Linux 后再进入终端',note(n.name+' 尚未启动已安装的系统。可以从 U 盘装机，或在实验场景中载入交接环境。','warn'),act('scenarios','实验场景','','layers')+act('startKVM','查看装机控制台','primary','monitor'));
-  state.selected=n.id;ui.terminalDraft=cmd;ui.shellTopic=topic;ui.terminalIndex=0;
+  if(cmd)setPrompt(n,cmd);
+  state.selected=n.id;ui.shellTopic=topic;
   if(!kvm(n))attachPeripherals(n);save();
-  if($('#cmdline'))$('#cmdline').value=cmd;
   go('console',{real:false,remote:false});
   $('#cmdline')?.focus({preventScroll:true});
 }
@@ -97,11 +97,11 @@ async function submitCommand(n,input){
   let cmd=input.trim().slice(0,32000);
   if(!cmd){return}
   if(cmd==='!!')cmd=n.shell.at(-1)?.cmd||'';
-  if(cmd==='clear'){n.shell=[];ui.terminalDraft='';if($('#cmdline'))$('#cmdline').value='';save();render();$('#cmdline')?.focus();return}
+  if(cmd==='clear'){n.shell=[];setPrompt(n);save();render();$('#cmdline')?.focus();return}
   let entry={prompt,cmd,output:''};
   n.shell.push(entry);if(n.shell.length>90)n.shell.shift();
-  if($('#cmdline')){$('#cmdline').value='';$('#cmdline').disabled=true}
-  ui.terminalDraft='';ui.terminalIndex=0;ui.executing=true;
+  setPrompt(n);if($('#cmdline'))$('#cmdline').disabled=true;
+  ui.executing=true;
   try{
     let r;
     if(n.remoteId&&!['mg','fast'].some(k=>ipOnline(n,k)&&ipOnline(src,k))&&cmd!=='exit'){
@@ -140,7 +140,7 @@ function shellComplete(el){
   if(!matches.length)return;
   let shared=matches[0];
   for(let x of matches)while(!x.startsWith(shared))shared=shared.slice(0,-1);
-  if(matches.length===1||shared.length>part.length){el.setRangeText(shared,el.selectionStart-part.length,el.selectionStart,'end');ui.terminalDraft=el.value}
+  if(matches.length===1||shared.length>part.length){el.setRangeText(shared,el.selectionStart-part.length,el.selectionStart,'end');el.dispatchEvent(new Event('input'))}
   else toast(matches.slice(0,12).join('  ')+(matches.length>12?' …':''));
 }
 document.addEventListener('paste',e=>{
@@ -155,10 +155,10 @@ document.addEventListener('keydown',e=>{
   const el=e.target,n=current(),src=shellHost(n);
   if(e.ctrlKey||e.metaKey){
     if(e.key==='c'&&!window.getSelection()?.toString()&&el.selectionStart===el.selectionEnd){
-      e.preventDefault();if(src.netTry)return resolveTry(src,false);n.shell.push({prompt:getPrompt(src),cmd:el.value+'^C',output:''});el.value='';ui.terminalDraft='';render();$('#cmdline')?.focus();
+      e.preventDefault();if(src.netTry)return resolveTry(src,false);n.shell.push({prompt:getPrompt(src),cmd:el.value+'^C',output:''});setPrompt(n);render();$('#cmdline')?.focus();
     }
     if(e.key==='l'){e.preventDefault();submitCommand(n,'clear')}
-    if(e.key==='u'){e.preventDefault();el.setRangeText('',0,el.selectionStart,'end')}
+    if(e.key==='u'){e.preventDefault();el.setRangeText('',0,el.selectionStart,'end');el.dispatchEvent(new Event('input'))}
     if(e.key==='d'&&!el.value){e.preventDefault();submitCommand(n,'exit')}
     if(e.key==='a'&&!e.shiftKey&&el.selectionStart===el.selectionEnd&&el.value){/* leave Ctrl+A available to select all */}
   }

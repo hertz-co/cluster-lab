@@ -21,7 +21,7 @@ def selected():
             yield item
     for name in ('dist/index.html','README.md','启动 Ubuntu 实验室.cmd','build.mjs','package.json','package-lock.json','THIRD_PARTY.md'):
         yield ROOT/name
-    for pattern in ('src/*.css','src/*.js','src/page.html','runtime/*.cjs','runtime/*.py','runtime/msys2.lock.json','tests/*.cjs','examples/*.sh','examples/*.conf','examples/*.dat','examples/*.yaml','examples/*.c'):
+    for pattern in ('src/*.css','src/*.js','src/page.html','runtime/*.cjs','runtime/*.py','runtime/msys2.lock.json','tests/*.cjs','tests/*.py','examples/*.sh','examples/*.conf','examples/*.dat','examples/*.yaml','examples/*.c'):
         for item in sorted(ROOT.glob(pattern)):yield item
 
 def verify(path):

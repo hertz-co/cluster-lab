@@ -1,6 +1,6 @@
 // Physical keyboard events and absolute tablet coordinates for the VGA path.
 // The serial xterm session is intentionally independent of the graphical tty.
-const graphics={epoch:0,timer:0,id:0,queue:Promise.resolve(),held:new Map(),lastPos:0,screenCache:new Map()};
+const graphics={epoch:0,timer:0,id:0,nonce:'',release:null,queue:Promise.resolve(),held:new Map(),lastPos:0};
 const videoMode=n=>vmUp(n)&&(liveGuest(n)?.mode!=='base'||!!ui.video?.[n.id]);
 function guestView(n){
   return `<div class="videoHost" id="guestVGA"><div class="waitingVGA">等待虚拟显卡输出…</div>
@@ -16,12 +16,14 @@ function keyCodeFor(ev){
 }
 function sendEvents(id,events){
   if(!vmToken||!events.length)return;
-  graphics.queue=graphics.queue.then(()=>rpc('events',{id,events})).catch(e=>{if($('#guestFrame')&&id===current().id&&vmUp(current()))toast(e.message,false)});
+  const nonce=graphics.nonce;
+  graphics.queue=graphics.queue.then(()=>rpc('events',{id,events,nonce})).catch(e=>{if($('#guestFrame')&&id===current().id&&vmUp(current()))toast(e.message,false)});
 }
 function mountGraphics(n){
   clearTimeout(graphics.timer);const el=$('#guestFrame'),epoch=++graphics.epoch;
-  if(graphics.id&&graphics.held.size)sendEvents(graphics.id,[{k:'release'}]);
+  graphics.release?.();graphics.release=null;
   graphics.held.clear();graphics.id=el?n.id:0;
+  graphics.nonce=el?liveGuest(n)?.nonce:'';
   if(!el)return;
   const id=n.id,host=$('#guestVGA'),label=$('.waitingVGA',host);let last=-1,w=1,h=1,downMask=0;
   const paint=async()=>{
@@ -46,7 +48,8 @@ function mountGraphics(n){
     ev.preventDefault();ev.stopPropagation();sendEvents(id,[{k:'key',key:k,down:ev.type==='keydown'}]);
   };
   el.onkeydown=el.onkeyup=keys;
-  el.onblur=()=>{if((graphics.held.size||downMask)&&vmUp(n))sendEvents(id,[{k:'release'}]);graphics.held.clear();downMask=0};
+  graphics.release=()=>{if(graphics.held.size||downMask)sendEvents(id,[{k:'release'}]);graphics.held.clear();downMask=0};
+  el.onblur=()=>{if(graphics.epoch===epoch)graphics.release?.()};
   const point=(ev,mask)=>{
     const r=el.getBoundingClientRect(),sx=bound((ev.clientX-r.left)/r.width,0,.99999),sy=bound((ev.clientY-r.top)/r.height,0,.99999);
     return {k:'pointer',x:Math.floor(sx*w),y:Math.floor(sy*h),mask};
@@ -57,7 +60,8 @@ function mountGraphics(n){
     if(performance.now()-graphics.lastPos<24)return;
     graphics.lastPos=performance.now();sendEvents(id,[point(e,downMask)]);
   };
-  el.onpointerdown=el.onpointerup=el.onpointercancel=e=>{
+  el.onpointercancel=el.onlostpointercapture=()=>{if(downMask&&graphics.epoch===epoch)graphics.release?.()};
+  el.onpointerdown=el.onpointerup=e=>{
     e.preventDefault();e.stopPropagation();el.focus({preventScroll:true});
     if(e.type==='pointerdown')el.setPointerCapture(e.pointerId);
     downMask=(e.buttons&1)|((e.buttons&2)<<1)|((e.buttons&4)>>1);
@@ -87,6 +91,7 @@ document.addEventListener('change',e=>{
 function usbManual(){
   dialog('从虚拟 U 盘安装 Ubuntu Server',`<div class="manualBody">
     ${note('适用于本地启动器的 U 盘选项。虚拟机不会访问真实磁盘、USB 设备或 Windows 分区。')}
+    ${!vmState.status.installer?note('尚未检测到安装镜像。在完整项目文件夹内打开 PowerShell，运行 <code>node runtime/setup.cjs</code> 并选 2。下载完成后重新打开启动对话框。','warn','usb'):''}
     <h3>1　启动与选择语言</h3><p>在关机状态点「启动虚拟机」，选择 U 盘安装。VGA 中单击屏幕获取焦点，选择 Try or Install Ubuntu Server 并按 Enter。启动和探测硬件需要几分钟，耐心等待语言列表。安装器为文本模式，以方向键、Tab、空格和回车操作。</p>
     <h3>2　设置键盘与网络</h3><p>选择键盘布局。对照 MAC 地址识别网卡。实测管理口 enp0s5 对应 52:54:00:4c:89:${current().id.toString(16).padStart(2,'0')}，计算口 enp0s6 对应 52:54:00:4c:04:${current().id.toString(16).padStart(2,'0')}。以安装器实际显示为准。选中网卡后进入 Edit IPv4 → Manual。</p>
     ${kv('管理网子网','192.168.137.0/24')+kv('地址',plan(current(),'mg'))+kv('网关','192.168.137.1')+kv('DNS','192.168.137.2')+kv('计算网地址',plan(current(),'fast')+'/24')}
@@ -98,8 +103,9 @@ function usbManual(){
 const videoActions={
   vmView(n,mode){ui.video??={};ui.video[n.id]=mode==='vga';render()},
   vmEject(n){
+    const nonce=liveGuest(n)?.nonce;
     confirmLab('拔出虚拟 U 盘',note('请先等待安装完成。复制文件时拔出介质会导致本次安装失败。','warn','alert'),async()=>{
-      try{await rpc('eject',{id:n.id});planVMPoll(60);toast('已向虚拟机发送拔盘信号。')}catch(e){fail(e.message)}
+      try{await rpc('eject',{id:n.id,nonce});planVMPoll(60);toast('已向虚拟机发送拔盘信号。')}catch(e){fail(e.message)}
     },'拔出 U 盘');
   },
   vmKey(n,key){

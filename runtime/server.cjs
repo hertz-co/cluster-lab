@@ -8,7 +8,7 @@ const html=path.resolve(__dirname,'..','dist','index.html');
 async function openLab({port=47821,test=false}={}){
   const key=crypto.randomBytes(32).toString('hex');
   const rack=new Rack(test);
-  if(!rack.available())throw Error('Missing UbuntuLab-data. See README.md.');
+  if(!rack.available())throw Error('运行环境不完整。双击「启动 Ubuntu 实验室.cmd」完成准备，或运行 node runtime/setup.cjs --check 查看缺少的组件。');
   let host,origin,stopping=false;
   const server=http.createServer({maxHeaderSize:8192,requestTimeout:8000},async(req,res)=>{
     const send=(code,x)=>{if(!res.writableEnded){res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(x))}};
@@ -31,6 +31,10 @@ async function openLab({port=47821,test=false}={}){
       const body=JSON.parse(text);
       if(!body||typeof body!=='object')throw Error('请求格式错误。');
       const {op,id}=body;
+      // Delayed input and confirmations must never cross a stop/start boundary.
+      if(['input','events','stop','eject'].includes(op)&&(!body.nonce||body.nonce!==rack.nodes.get(id)?.nonce)){
+        return send(409,{error:'虚拟机会话已变更，已取消上一会话的操作。'});
+      }
       switch(op){
         case 'network':rack.update(body.ports,body.wan);break;
         case 'start':await rack.start(id,body.mode);break;

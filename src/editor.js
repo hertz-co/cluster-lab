@@ -78,14 +78,45 @@ function writeEdit(exit=false,path=''){
     edMessage('Wrote '+body.split('\n').length+' lines · '+p);
   }catch(e){edMessage(labError(e))}
 }
+function editorRow(value,pos,delta){
+  const start=pos?value.lastIndexOf('\n',pos-1)+1:0,column=pos-start;
+  if(delta<0){
+    if(!start)return pos;
+    const prev=start<2?0:value.lastIndexOf('\n',start-2)+1;
+    return Math.min(prev+column,start-1);
+  }
+  const end=value.indexOf('\n',pos);
+  if(end===-1)return pos;
+  const next=value.indexOf('\n',end+1);
+  return Math.min(end+1+column,next<0?value.length:next);
+}
+// Keep Vim's single letters separate from toolbar actions and Nano's Y/N
+// save prompt. Typing n in normal mode must never discard an edited file.
+function normalKey(ed,key){
+  if(['d','g','y'].includes(key)&&key!==ed.prior){ed.prior=key;return ''}
+  const cmd=ed.prior===key?key+key:key;ed.prior='';
+  if(cmd==='w')return 'word';
+  if(cmd==='n')return 'findNext';
+  if(cmd==='/')return 'find';
+  return ['i','a','I','A','o','O','h','j','k','l','0','$','x','p',':','dd','yy','gg','G'].includes(cmd)?cmd:'';
+}
 function edCommand(key){
   const ed=currentEdit(),el=$('#editArea');if(!ed||!el)return;
   syncEditor();ed.msg='';
-  if(key==='cancel'||key==='Escape')return edMessage('');
+  if(key==='cancel'||key==='Escape'){ed.prior='';return edMessage('')}
+  if(key==='findNext'){
+    if(!ed.search)return edMessage('E35: No previous regular expression');
+    const next=el.value.indexOf(ed.search,el.selectionStart+1);
+    const at=next<0?el.value.indexOf(ed.search):next;
+    if(at<0)return edMessage('未找到 '+ed.search);
+    el.setSelectionRange(at,at+ed.search.length);syncEditor();return edMessage('找到 '+ed.search);
+  }
   if(key==='confirm'){
     let val=$('#edAnswer')?.value.trim()||'';
     if(ed.mode==='writeName')return writeEdit(ed.exitAfterWrite,val);
     if(ed.mode==='find'){
+      if(!val)return edMessage('');
+      ed.search=val;
       let pos=ed.buf.indexOf(val,el.selectionEnd);if(pos<0)pos=ed.buf.indexOf(val);
       if(pos<0)return edMessage('未找到 '+val);
       el.setSelectionRange(pos,pos+val.length);syncEditor();return edMessage('找到 '+val);
@@ -111,7 +142,7 @@ function edCommand(key){
   if(key==='w'||key==='wq')return writeEdit(key==='wq');
   if(key===':'||key==='find'){ed.mode=key===':'?'cmd':'find';edStatus();return}
   let pos=el.selectionStart,end=el.value.indexOf('\n',pos);if(end<0)end=el.value.length;
-  let start=el.value.lastIndexOf('\n',pos-1)+1;
+  let start=pos?el.value.lastIndexOf('\n',pos-1)+1:0;
   const move=(a)=>{el.setSelectionRange(Math.max(0,a),Math.max(0,a))};
   if(['i','a','o','I','A','O'].includes(key)){
     ed.mode='insert';el.readOnly=false;
@@ -124,7 +155,9 @@ function edCommand(key){
   }else if(key==='uncut'||key==='p')el.setRangeText(ed.cut||'',pos,pos,'end');
   else if(key==='x')el.setRangeText('',pos,Math.min(pos+1,el.value.length),'start');
   else if(key==='h')move(pos-1);else if(key==='l')move(pos+1);else if(key==='0')move(start);else if(key==='$')move(end);
-  else if(key==='j')move(end+1);else if(key==='k')move(Math.max(start-1,0));else if(key==='G')move(el.value.length);else if(key==='gg')move(0);
+  else if(key==='word')move(pos+el.value.slice(pos).match(/^\S*\s*/)[0].length);
+  else if(key==='j'||key==='k')move(editorRow(el.value,pos,key==='j'?1:-1));
+  else if(key==='G')move(el.value.length);else if(key==='gg')move(0);
   syncEditor();drawLines();edStatus();el.focus({preventScroll:true});
 }
 function edInput(e){
@@ -139,8 +172,7 @@ function edInput(e){
   else if(ctrl)action=({s:'w',o:'save',x:'exit',k:'cut',u:'uncut',f:'find'})[key.toLowerCase()];
   else if(ed.vi&&ed.mode==='normal'&&key.length===1){
     e.preventDefault();e.stopImmediatePropagation();
-    if(['d','g','y'].includes(key)&&key!==ed.prior){ed.prior=key;return}
-    action=ed.prior===key?key+key:key;ed.prior='';
+    action=normalKey(ed,key);
   }else if(key==='Tab'){
     e.preventDefault();e.stopImmediatePropagation();
     const el=e.target;el.setRangeText('  ',el.selectionStart,el.selectionEnd,'end');el.dispatchEvent(new Event('input'));return;
@@ -152,13 +184,26 @@ function virtualEditKey(k){
   const ed=currentEdit(),el=$('#edAnswer')||$('#editArea');if(!ed||!el)return;
   if(k==='Escape'||k==='CtrlC')return edCommand('cancel');
   if(k==='Enter'&&el.id==='edAnswer')return edCommand('confirm');
+  if(ed.mode==='ask'){
+    if(k==='Enter'||k.toLowerCase()==='y')return edCommand('y');
+    if(k.toLowerCase()==='n')return edCommand('n');
+    return;
+  }
   if(k==='Shift'||k==='CapsLock'){const prop=k==='Shift'?'shift':'caps';ui[prop]=!ui[prop];return}
   if(k==='Enter')k='\n';if(k==='Space')k=' ';if(k==='Tab')k='  ';
-  if(k.startsWith('Arrow')){let p=el.selectionStart+(k==='ArrowLeft'?-1:1);el.setSelectionRange(p,p);el.focus();return}
+  if(k.startsWith('Arrow')){
+    const pos=el.selectionStart;
+    const p=k==='ArrowLeft'||k==='ArrowRight'?bound(pos+(k==='ArrowLeft'?-1:1),0,el.value.length):
+      editorRow(el.value,pos,k==='ArrowUp'?-1:1);
+    el.setSelectionRange(p,p);el.focus();if(el.id==='editArea'){syncEditor();edStatus()}return;
+  }
   if(ui.shift&&shifted[k])k=shifted[k];else if(ui.shift!==ui.caps&&k.length===1)k=k.toUpperCase();
   ui.shift=false;
-  if(ed.mode==='normal')return edCommand(k);
-  if(k==='Backspace'){if(el.selectionStart>0)el.setRangeText('',el.selectionStart-1,el.selectionEnd,'end')}
+  if(ed.mode==='normal'){const action=normalKey(ed,k);if(action)edCommand(action);return}
+  if(k==='Backspace'){
+    const start=el.selectionStart,end=el.selectionEnd;
+    if(end>0)el.setRangeText('',start===end?start-1:start,end,'end');
+  }
   else el.setRangeText(k,el.selectionStart,el.selectionEnd,'end');
   el.focus();el.dispatchEvent(new Event('input'));
 }

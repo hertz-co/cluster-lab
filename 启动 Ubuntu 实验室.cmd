@@ -13,6 +13,12 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+node.exe runtime\setup.cjs --launch
+if errorlevel 2 goto failed
+if errorlevel 1 exit /b 0
 node.exe runtime\server.cjs --open
-if errorlevel 1 pause
+if not errorlevel 1 exit /b 0
+:failed
+pause
+exit /b 1
 

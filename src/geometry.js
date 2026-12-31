@@ -94,11 +94,22 @@ function projection(width,height,yaw,pitch,zoom,panX,panY,flat=false,exploded=fa
 }
 // Draw opaque triangles with interpolation in screen space, front and rear I/O
 // share the same solids as the open-chassis view.
+// Keep one reusable reduced-resolution frame per moving assembly. The full
+// quality frame has its own pick map and can be cached while the model moves.
+const motionFrames=new WeakMap();
 function drawAssembly(ctx,model,cam,width,height,low,selected){
-  const count=width*height,depth=new Float32Array(count).fill(-1e5),ids=new Uint16Array(count);
-  const image=ctx.createImageData(width,height),pixels=new Uint32Array(image.data.buffer);
-  const {v,f,norm,materials,parts}=model;
-  const vertex=new Float32Array(v.length),m=cam.m,c=cam.a;
+  const count=width*height,{v,f,norm,materials,parts}=model;
+  let frame=low&&motionFrames.get(model);
+  if(!frame||frame.width!==width||frame.height!==height){
+    const image=ctx.createImageData(width,height);
+    frame={width,height,image,pixels:new Uint32Array(image.data.buffer),depth:new Float32Array(count),
+      ids:new Uint16Array(count),vertex:new Float32Array(v.length)};
+    if(low)motionFrames.set(model,frame);
+  }else{
+    frame.ids.fill(0);frame.pixels.fill(0);
+  }
+  const {depth,ids,image,pixels,vertex}=frame,m=cam.m,c=cam.a;
+  depth.fill(-1e5);
   const sx=c.x[0],sy=c.x[1],ux=c.y[0],uy=c.y[1],uz=c.y[2],vx=c.z[0],vy=c.z[1],vz=c.z[2];
   for(let i=0;i<v.length;i+=3){
     let x=v[i],y=v[i+1],z=v[i+2];

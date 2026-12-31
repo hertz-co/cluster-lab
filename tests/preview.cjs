@@ -1,6 +1,5 @@
-const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
-let pw;
-try{pw=require('playwright')}catch{pw=require(path.join(os.homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'))}
+const fs=require('node:fs'),path=require('node:path');
+const pw=require('playwright');
 const base=path.resolve(__dirname,'..'),out=path.join(__dirname,'artifacts');
 fs.mkdirSync(out,{recursive:true});
 const url=require('node:url').pathToFileURL(path.join(base,'dist/index.html')).href;

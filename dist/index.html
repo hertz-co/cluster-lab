@@ -354,6 +354,10 @@ svg,.ic{display:block;flex:none}.ic{vertical-align:middle}.ic+span{min-width:0}
 .headTools .manualBtn{padding:7px 10px;gap:7px;white-space:nowrap}
 .headTools .saveStatus{color:var(--muted);padding:4px 8px;gap:6px;font-size:.83rem;white-space:nowrap}
 .headTools .saveStatus svg{color:#6e819b}
+.headTools .saveStatus.saveProblem{display:flex;background:#fff5e5;color:#8f490c}
+.headTools .saveProblem svg{color:currentColor}
+.saveOptions{justify-content:flex-end;flex-wrap:wrap;margin:10px 0 16px}
+.saveRow .row{flex-wrap:wrap;gap:6px}
 .mobileOnly,.mobileGuide,.dismiss{display:none}
 .layout{flex:1;min-height:0;display:grid;grid-template-columns:var(--aside) minmax(0,1fr) var(--right)}
 #devices,#inspector,#main{display:flex;flex-direction:column;min-height:0;min-width:0;position:relative;background:#fff}
@@ -3766,8 +3770,11 @@ function powerError(n){
   if(!powered(n))return '请给至少一个电源模块接入电源线。';
   return hardwareError(n);
 }
+// Unsubmitted shell input belongs to a single live console, never to a saved image.
+const promptDrafts=new WeakMap();
 function switchHost(n,on,post=false){
   if(on&&powerError(n))return powerError(n);
+  promptDrafts.delete(n);
   n.on=on;
   n.boot=on?(n.os&&volumeOK(n)&&!post?'linux':'post'):'off';
   n.flags.iperf=false;
@@ -3871,6 +3878,7 @@ function netplan(n,mg=n.mg||plan(n,'mg'),fast=n.fast||plan(n,'fast'),gw=n.mg?n.g
       addresses: [${fast}/24]`;
 }
 function resetOS(n){
+  promptDrafts.delete(n);
   delete n.disk;delete n.remoteId;delete n.work;delete n.savedNet;delete n.netTry;delete n.loadedKey;delete n.loadedConf;delete n.adminDown;
   Object.assign(n,{mg:'',fast:'',gw:'',dns:'',os:'',sshd:false,flags:makeNode(n.id).flags,packages:false,munge:false,daemon:false,conf:false,drain:false,shell:[]});
   if(n.id===1){state.slurm.ctld=false;delete state.slurm.loadedConf}
@@ -4086,11 +4094,22 @@ function projection(width,height,yaw,pitch,zoom,panX,panY,flat=false,exploded=fa
 }
 // Draw opaque triangles with interpolation in screen space, front and rear I/O
 // share the same solids as the open-chassis view.
+// Keep one reusable reduced-resolution frame per moving assembly. The full
+// quality frame has its own pick map and can be cached while the model moves.
+const motionFrames=new WeakMap();
 function drawAssembly(ctx,model,cam,width,height,low,selected){
-  const count=width*height,depth=new Float32Array(count).fill(-1e5),ids=new Uint16Array(count);
-  const image=ctx.createImageData(width,height),pixels=new Uint32Array(image.data.buffer);
-  const {v,f,norm,materials,parts}=model;
-  const vertex=new Float32Array(v.length),m=cam.m,c=cam.a;
+  const count=width*height,{v,f,norm,materials,parts}=model;
+  let frame=low&&motionFrames.get(model);
+  if(!frame||frame.width!==width||frame.height!==height){
+    const image=ctx.createImageData(width,height);
+    frame={width,height,image,pixels:new Uint32Array(image.data.buffer),depth:new Float32Array(count),
+      ids:new Uint16Array(count),vertex:new Float32Array(v.length)};
+    if(low)motionFrames.set(model,frame);
+  }else{
+    frame.ids.fill(0);frame.pixels.fill(0);
+  }
+  const {depth,ids,image,pixels,vertex}=frame,m=cam.m,c=cam.a;
+  depth.fill(-1e5);
   const sx=c.x[0],sy=c.x[1],ux=c.y[0],uy=c.y[1],uz=c.y[2],vx=c.z[0],vy=c.z[1],vz=c.z[2];
   for(let i=0;i<v.length;i+=3){
     let x=v[i],y=v[i+1],z=v[i+2];
@@ -4605,24 +4624,30 @@ function paintModel(quick=false){
   let stage=$('#stage');if(!stage||!meshCache)return;
   const n=current(),model=meshCache.model,canvas=$('#model'),shadow=$('#shadow'),w=stage.clientWidth,h=stage.clientHeight;
   if(w<10||h<10)return;
+  const viewKey=[meshCache.key,w,h,ui.yaw,ui.pitch,ui.zoom,ui.panX,ui.panY,ui.part,ui.exploded].join('|');
+  if(quick==='mount')quick=renderCache?.key!==viewKey;
   const sharp=quick?Math.min(1,720/w):Math.min(2.4,Math.max(1.05,Math.sqrt(2350000/(w*h))));
   const flat=ui.camera==='front'||ui.camera==='rear';
   const cam=projection(w,h,ui.yaw,ui.pitch,ui.zoom,ui.panX,ui.panY,flat,ui.exploded);
-  const key=[meshCache.key,w,h,ui.yaw,ui.pitch,ui.zoom,ui.panX,ui.panY,ui.part,ui.exploded,sharp].join('|');
+  const key=viewKey;
   const WW=Math.round(w*sharp),HH=Math.round(h*sharp);
+  if(canvas.width!==WW||canvas.height!==HH){canvas.width=WW;canvas.height=HH}
+  const surface=canvas.getContext('2d');
   if(renderCache?.key===key&&!quick){
-    canvas.width=WW;canvas.height=HH;canvas.getContext('2d').drawImage(renderCache.cache,0,0);
+    surface.clearRect(0,0,WW,HH);surface.drawImage(renderCache.cache,0,0);
+    canvas.pickMap=renderCache;
   }else{
     const fullCam=projection(WW,HH,ui.yaw,ui.pitch,ui.zoom,ui.panX*sharp,ui.panY*sharp,flat,ui.exploded);
-    canvas.width=WW;canvas.height=HH;
-    const hit=drawAssembly(canvas.getContext('2d'),model,fullCam,WW,HH,quick,model.map.get(ui.part)??-1);
+    const hit=drawAssembly(surface,model,fullCam,WW,HH,quick,model.map.get(ui.part)??-1);
+    canvas.pickMap=hit;
     if(!quick){
       let cache=document.createElement('canvas');cache.width=WW;cache.height=HH;cache.getContext('2d').drawImage(canvas,0,0);
       renderCache={key,cache,...hit};
     }
   }
-  shadow.width=w;shadow.height=h;
-  const ctx=shadow.getContext('2d'),poly=[[0,-8],[450,-8],[450,649],[0,649]].map(([x,y])=>cam.p(x,y,0));
+  if(shadow.width!==w||shadow.height!==h){shadow.width=w;shadow.height=h}
+  const ctx=shadow.getContext('2d');ctx.clearRect(0,0,w,h);
+  const poly=[[0,-8],[450,-8],[450,649],[0,649]].map(([x,y])=>cam.p(x,y,0));
   if(flat){
     ctx.fillStyle='#20365533';ctx.filter='blur(8px)';ctx.fillRect(w*.5+ui.panX-221*cam.k,Math.min(h-12,h*.5+ui.panY+42*cam.k),442*cam.k,12);
   }else{
@@ -4643,8 +4668,9 @@ function queueModel(quick=true){
   if(quick)settleTimer=setTimeout(()=>paintModel(false),160);
 }
 function hitAt(e){
-  const el=$('#model');if(!el||!renderCache)return '';
-  let rc=el.getBoundingClientRect(),{width,height,ids,names}=renderCache;
+  const el=$('#model');if(!el?.pickMap)return '';
+  const rc=el.getBoundingClientRect(),{width,height,ids,names}=el.pickMap;
+  if(!rc.width||!rc.height||e.clientX<rc.left||e.clientY<rc.top||e.clientX>=rc.right||e.clientY>=rc.bottom)return '';
   const x=Math.floor((e.clientX-rc.left)*width/rc.width),y=Math.floor((e.clientY-rc.top)*height/rc.height);
   return names[ids[y*width+x]]||'';
 }
@@ -4661,11 +4687,11 @@ function mountModel(){
   let cover=n.cover&&!ui.xray,exp=ui.exploded&&!cover;
   let key=JSON.stringify([n.id,n.parts,cover,n.fault,n.on,n.locate,n.ac,n.wires,n.sfp,n.display,n.mouse,n.keyboard,n.usb,n.serial,exp]);
   if(key!==meshCache?.key)meshCache={key,model:makeMachine({...n,cover},exp)};
-  modelWatcher?.disconnect();
-  if(!renderCache||!renderCache.key.startsWith(key+'|'))paintModel(true);
+  modelWatcher?.disconnect();panGesture=null;
+  paintModel('mount');
   modelWatcher=new ResizeObserver(()=>queueModel(false));modelWatcher.observe(stage);
   stage.addEventListener('pointerdown',e=>{
-    if(e.target.closest('button')||e.button===2)return;
+    if(panGesture||!e.isPrimary||e.target.closest('button')||e.button===2)return;
     e.preventDefault();stage.setPointerCapture(e.pointerId);
     panGesture={id:e.pointerId,x:e.clientX,y:e.clientY,yaw:ui.yaw,pitch:ui.pitch,px:ui.panX,py:ui.panY,key:hitAt(e),pan:e.button===1||e.shiftKey,moved:false};
     $('#hoverTip').style.display='none';
@@ -4701,7 +4727,12 @@ function mountModel(){
     else if($('#workbench').classList.contains('flat')&&ui.camera==='free')render();
     else queueModel(false);
   });
-  stage.addEventListener('pointercancel',()=>{panGesture=null;queueModel(false)});
+  const abortDrag=e=>{
+    if(panGesture?.id!==e.pointerId)return;
+    panGesture=null;stage.classList.remove('moving');queueModel(false);
+  };
+  stage.addEventListener('pointercancel',abortDrag);
+  stage.addEventListener('lostpointercapture',abortDrag);
   stage.addEventListener('wheel',e=>{
     e.preventDefault();let rc=stage.getBoundingClientRect();
     changeZoom(e.deltaY>0?-.13:.13,[e.clientX-rc.left-rc.width/2,e.clientY-rc.top-rc.height/2]);
@@ -6227,7 +6258,7 @@ function startInstall(n){
   if(!image||!volumeOK(n)||!n.on||n.boot!=='install')return fail('介质或目标盘当前不可用。');
   commit('开始安装 '+image,()=>{
     resetOS(n);n.install={name,user,uid,sshd,layout,tz,image,time:Date.now()};n.boot='installing';
-    ui.drawer='';ui.terminalDraft='';
+    ui.drawer='';
   });
 }
 const installDuration=4600,installSteps=['创建 GPT 和 EFI 系统分区','格式化目标卷，挂载根文件系统','展开基础系统与驱动','写入用户和服务配置','注册 GRUB 和 UEFI 启动项'];
@@ -6257,7 +6288,7 @@ function chooseBoot(n,key){
     if(key==='virtual')return fail('需要在线的 IMM2 及已挂载的远程镜像。');
     return fail(key==='pxe'?'此实验没有部署 PXE 服务，请使用 U 盘或虚拟媒体。':'当前逻辑盘尚未安装操作系统。');
   }
-  commit('启动 '+opt[1],()=>{n.installSource=key;n.boot=key==='disk'?'linux':'install';ui.kmenu=0;ui.terminalDraft=''});
+  commit('启动 '+opt[1],()=>{n.installSource=key;n.boot=key==='disk'?'linux':'install';ui.kmenu=0});
 }
 const keyRows=[
   ['Escape','F1','F2','F3','F4','F5','F6','F7','F8','F9','F10','F11','F12'],
@@ -6324,7 +6355,7 @@ function writeKey(input,value){
   if(value==='Backspace'){
     if(start>0||start!==end)input.setRangeText('',start===end?start-1:start,end,'end');
   }else input.setRangeText(value,start,end,'end');
-  input.focus({preventScroll:true});ui.terminalDraft=input.value;
+  input.focus({preventScroll:true});input.dispatchEvent(new Event('input'));
 }
 function sendKey(n,k,direct=false){
   if(!hasKeyboard(n))return fail('先连接 USB 键盘，或打开远程 KVM。');
@@ -6358,7 +6389,7 @@ function sendKey(n,k,direct=false){
   if(k==='Shift'||k==='CapsLock'){
     const prop=k==='Shift'?'shift':'caps';ui[prop]=!ui[prop];$$('.key.'+k).forEach(el=>el.classList.toggle('held',ui[prop]));return;
   }
-  if(k==='CtrlC'||k==='Escape'){input.value='';ui.terminalDraft='';input.focus();return}
+  if(k==='CtrlC'||k==='Escape'){setPrompt(n);input.focus();return}
   if(k==='ArrowUp'||k==='ArrowDown')return historyMove(n,k==='ArrowUp'?1:-1);
   if(k==='ArrowLeft'||k==='ArrowRight'){
     let pos=bound(input.selectionStart+(k==='ArrowLeft'?-1:1),0,input.value.length);input.setSelectionRange(pos,pos);input.focus();return;
@@ -6454,7 +6485,7 @@ const kvmActions={
   osSettings(n){osSettings(n)},installOS(n){startInstall(n)},
   firstBoot(n){
     if(!n.os||n.boot!=='installed')return fail('请先完成安装。');
-    commit('已从 VD0 启动 Linux',()=>{n.usb=false;n.virtualISO='';n.boot='linux';ui.drawer='';ui.terminalDraft='';eventMsg(n,'GRUB → kernel / initramfs → systemd')});
+    commit('已从 VD0 启动 Linux',()=>{n.usb=false;n.virtualISO='';n.boot='linux';ui.drawer='';eventMsg(n,'GRUB → kernel / initramfs → systemd')});
   },
   reinstall(n){
     if(!hasUSB(n)&&!n.virtualISO)return usbDialog(n);
@@ -6550,10 +6581,32 @@ function terminalScreen(n){
     <input id="cmdline" aria-label="离线 Linux 命令行" spellcheck="false" maxlength="8192" autocomplete="off" autocapitalize="off" ${!hasKeyboard(n)?'disabled placeholder="未接键盘"':''}>
     ${act('runCmd','执行','tiny','','',!hasKeyboard(n))}</form>`;
 }
+function rememberPrompt(el){
+  // The selected node may already have changed while the previous DOM is still visible.
+  if(el?.line)Object.assign(el.line,{value:el.value,start:el.selectionStart,end:el.selectionEnd});
+}
+function mountPrompt(n,el){
+  const host=shellHost(n);
+  let line=promptDrafts.get(n);
+  if(line?.host!==host){
+    line={host,index:0,scratch:'',value:'',start:0,end:0};promptDrafts.set(n,line);
+  }
+  el.line=line;el.value=line.value;el.setSelectionRange(line.start,line.end);
+  el.oninput=()=>{line.index=0;line.scratch=''};
+}
+function setPrompt(n,value=''){
+  const line={host:shellHost(n),index:0,scratch:'',value,start:value.length,end:value.length};
+  const el=$('#cmdline');
+  promptDrafts.set(n,line);
+  if(el&&n===current())mountPrompt(n,el);
+}
 function historyMove(n,d){
-  const el=$('#cmdline');if(!el)return;
-  ui.terminalIndex=bound(ui.terminalIndex+d,0,n.shell.length);
-  el.value=ui.terminalIndex?n.shell[n.shell.length-ui.terminalIndex].cmd:'';ui.terminalDraft=el.value;el.focus();el.setSelectionRange(el.value.length,el.value.length);
+  const el=$('#cmdline');if(!el?.line)return;
+  const line=el.line;
+  if(!line.index)line.scratch=el.value;
+  line.index=bound(line.index+d,0,n.shell.length);
+  el.value=line.index?n.shell[n.shell.length-line.index].cmd:line.scratch;
+  el.focus();el.setSelectionRange(el.value.length,el.value.length);
 }
 function completeCmd(el){shellComplete(el)}
 function resolveTarget(src,str){return unwrapHost(src,str)}
@@ -6657,8 +6710,8 @@ sda    disk  ${driveSize(src)} GB
 }
 document.addEventListener('submit',e=>{if(e.target.id==='shellForm'){e.preventDefault();submitCommand(current(),txt('cmdline'))}});
 document.addEventListener('keydown',e=>{
-  if(e.target.id!=='cmdline')return;
-  if(e.key==='Enter'&&!e.isComposing){e.preventDefault();submitCommand(current(),txt('cmdline'))}
+  if(e.target.id!=='cmdline'||e.isComposing)return;
+  if(e.key==='Enter'){e.preventDefault();submitCommand(current(),txt('cmdline'))}
   if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();historyMove(current(),e.key==='ArrowUp'?1:-1)}
   if(e.key==='Tab'&&!e.shiftKey&&e.target.value){e.preventDefault();completeCmd(e.target)}
   if(['F1','F12'].includes(e.key)){e.preventDefault();sendKey(current(),e.key)}
@@ -6729,7 +6782,7 @@ function bmcPane(n){
 const systemActions={
   initialize(n){initDialog(n)},applyEnv(n){applyEnv(n)},benchmark(n){benchDialog(n)},runBench(){runBench()},
   cmdHelp(n){shellNotebook('base',false)},focusLine(){if(!window.getSelection().toString())$('#cmdline')?.focus()},
-  fillCmd(n,id){closeDialog();if($('#cmdline')){$('#cmdline').value=commandList[+id];$('#cmdline').focus()}},
+  fillCmd(n,id){closeDialog();if($('#cmdline')){setPrompt(n,commandList[+id]);$('#cmdline').focus()}},
   runCmd(n){submitCommand(n,txt('cmdline'))},
   connectImm(n){commit('已接入 IMM2 专用网',()=>autoWire(n,['oob']))},
   bmcApply(n){
@@ -7381,7 +7434,7 @@ document.addEventListener('keydown',e=>{
 // this ephemeral capability, and the browser must also match the exact origin.
 const vmToken=location.hostname==='127.0.0.1'?document.querySelector('meta[name="clusterlab-serial"]')?.content:'';
 const realAvailable=()=>!!vmToken;
-const vmState={sessions:new Map(),nodes:[],signature:'',status:{},network:'',running:false,polling:false,timer:0,syncTimer:0,broken:'',pending:false,queue:Promise.resolve()};
+const vmState={sessions:new Map(),nodes:[],signature:'',status:{},network:'',running:false,polling:false,timer:0,syncTimer:0,broken:'',pending:false};
 const vmLabel=n=>num(n.id);
 const guestListView=()=>!!vmToken&&(ui.real&&['console','slurm','wire'].includes(ui.view)||ui.view==='bmc'&&ui.bmcTab==='guests'&&bmcOnline(current()));
 const liveGuest=n=>n&&vmState.nodes.find(x=>x.id===n.id);
@@ -7403,7 +7456,8 @@ function virtualNetwork(){
   return {ports:state.nodes.map(linksForVM),wan:!!(s.cisco&&s.ics&&s.laptop&&s.wan!==false)};
 }
 async function syncVM(force=false){
-  if(!vmToken||!vmState.running)return;
+  // A stale rack in another tab must not disconnect the current guests.
+  if(!vmToken||!vmState.running||savePaused())return;
   let body=virtualNetwork(),sig=JSON.stringify(body);
   if(!force&&vmState.network===sig)return;
   vmState.network=sig;
@@ -7418,11 +7472,16 @@ function sendBytes(id,bytes){
   if(bytes.length>64000)return fail('请分段粘贴，每段小于 64 KB。');
   const s=vmState.sessions.get(id);
   if(!nodeBy(id)||!vmUp(nodeBy(id))||!s?.nonce)return fail('请先等待虚拟机串口就绪。');
-  for(let i=0;i<bytes.length;i+=8192){
-    let part=bytes.subarray(i,i+8192),data=btoa(String.fromCharCode(...part));
-    vmState.queue=vmState.queue.then(()=>rpc('input',{id,data})).catch(e=>toast(e.message,false));
-  }
-  planVMPoll(28);
+  const nonce=s.nonce;
+  // Serialize each guest independently. Abort the rest of a paste on failure.
+  s.queue=s.queue.then(async()=>{
+    for(let i=0;i<bytes.length;i+=8192){
+      if(nonce!==s.nonce)return;
+      const data=btoa(String.fromCharCode(...bytes.subarray(i,i+8192)));
+      await rpc('input',{id,nonce,data});
+    }
+    if(id===current().id)planVMPoll(28);
+  }).catch(e=>toast(vmLabel({id})+' · '+e.message,false));
 }
 const sendString=(id,s)=>sendBytes(id,new TextEncoder().encode(s));
 function getVMTerm(id){
@@ -7433,7 +7492,7 @@ function getVMTerm(id){
     cursorStyle:'block',scrollback:5500,allowProposedApi:false,convertEol:false,
     theme:{background:'#0c1728',foreground:'#e3ebf6',cursor:'#73efbd',selectionBackground:'#41628e',black:'#15223a',blue:'#86b5ff',brightBlue:'#89c8ff',red:'#ff796e',green:'#64e4ad',brightGreen:'#79edbb',yellow:'#f9c779',brightBlack:'#849ab7'}
   });
-  s={id,el,term,opened:false,pos:0,nonce:'',watch:null,observer:null};
+  s={id,el,term,opened:false,pos:0,nonce:'',queue:Promise.resolve(),observer:null};
   term.onData(data=>sendString(id,data));
   term.onBinary(data=>sendBytes(id,Uint8Array.from(data,ch=>ch.charCodeAt(0))));
   term.attachCustomKeyEventHandler(ev=>{
@@ -7456,7 +7515,7 @@ async function pollVM(){
   try{
     const data=await rpc('poll',{id,pos:s?.pos||0,nonce:s?.nonce||''});
     vmState.broken='';vmState.nodes=data.nodes;data.selectedId=id;vmState.status=data;
-    const changed=JSON.stringify(data.nodes.map(g=>[g.id,g.state,g.error,g.links,g.mode,g.media]))+String(data.installer)+String(data.wan)+String(data.gatewayError);
+    const changed=JSON.stringify(data.nodes.map(g=>[g.id,g.nonce,g.state,g.error,g.links,g.mode,g.media]))+String(data.installer)+String(data.wan)+String(data.gatewayError);
     if(changed!==vmState.signature){
       if(!$('#overlay').firstChild)vmState.signature=changed;
       if(active&&($('#vmTerminal')||$('#guestVGA'))&&!$('#overlay').firstChild)render();
@@ -7467,6 +7526,7 @@ async function pollVM(){
     if(data.nonce&&((active&&$('#vmTerminal')&&id===current().id)||s)){
       s=s||getVMTerm(id);
       if(data.nonce!==s.nonce){s.nonce=data.nonce;s.pos=0;s.term.reset()}
+      if(data.dropped)s.term.writeln('\r\n[串口历史已满，仅显示最近输出]');
       if(data.output){
         const raw=Uint8Array.from(atob(data.output),c=>c.charCodeAt(0));
         s.term.write(raw);s.pos=data.pos;delay=data.more?10:70;
@@ -7511,6 +7571,9 @@ function mountVM(){
   if(!vmState.running){
     vmState.running=true;syncVM().catch(e=>toast(e.message,false));planVMPoll(10);
   }
+  for(const s of vmState.sessions.values())if(s.observer&&!s.el.isConnected){
+    s.observer.disconnect();s.observer=null;
+  }
   updateVmLeds();mountGraphics(current());
   if(ui.real&&['console','slurm'].includes(ui.view)){
     attachTerm(current());planVMPoll(40);
@@ -7521,8 +7584,13 @@ function vmModeSwitch(){
 }
 function vmIntro(){
   dialog('本地 Ubuntu 实验室',`<div class="product">${art('rack')}<div><h3>Ubuntu Server 真实系统</h3><p>24.04 LTS 预装盘 · 22.04.5 原版 U 盘</p></div></div>
-    <p>当前页面为可独立运行的 HTML，包含本地 Bash 和集群模型。启动真实系统需要同一项目下的本地运行器。</p>
-    <ol class="vmSteps"><li>双击 <b>启动 Ubuntu 实验室.cmd</b>，保留启动窗口。</li><li>在本地页面选中节点，点击「启动虚拟机」。可选预装系统，或从虚拟 U 盘手动安装到空白盘。</li><li>预装系统出现 <code>asc@node001</code> 后直接输入命令。退出前执行 <code>sudo poweroff</code>，等待关机再关闭启动器。</li></ol>
+    <p>当前 HTML 可独立练习装机和命令。需要真实 Ubuntu 时，请在 Windows x64 电脑上完成以下步骤。</p>
+    <ol class="vmSteps">
+      <li><a href="https://github.com/hertz-co/cluster-lab/archive/refs/heads/main.zip" target="_blank" rel="noopener noreferrer">下载完整项目 ZIP</a> 并解压，准备 Node.js 22 或以上版本、Python 3.14。<a href="https://github.com/hertz-co/cluster-lab#readme" target="_blank" rel="noopener noreferrer">查看使用说明</a></li>
+      <li>双击 <b>启动 Ubuntu 实验室.cmd</b>。首次选 <b>1</b> 下载预装系统，选 <b>2</b> 另加 U 盘镜像。已有环境可直接打开。</li>
+      <li>保留启动窗口，在打开的本机网页选中节点，点击「启动虚拟机」。预装系统出现 <code>asc@node001</code> 后即可输入命令。</li>
+      <li>退出前执行 <code>sudo poweroff</code>，等待各节点关机后再关闭启动器。</li>
+    </ol>
     ${note('真实系统中的 /etc、软件包和用户数据保存在独立虚拟磁盘。网页静态版不连接你的 Windows 命令行。') }`,
     act('close','返回')+act('notebook:real','查看实机指令','','book'));
 }
@@ -7585,6 +7653,7 @@ async function promptVMStart(n,mode='base'){
 }
 async function doStartVM(n){
   if(vmState.pending||!vmToken)return;
+  if(savePaused())return fail('当前机架与自动存档不一致，请先在「本地存档」中选择要使用的接线和进度。');
   const mode=txt('vmDiskType','base');
   if(mode==='usb'&&$('#allowInstall')&&!$('#allowInstall').checked)return fail('请先核对手动装机盘，再确认从 U 盘引导。');
   if($('#vmCabling')?.checked){
@@ -7595,6 +7664,7 @@ async function doStartVM(n){
   ui.video??={};ui.video[n.id]=mode!=='base';
   closeDialog();vmState.pending=true;render();
   try{
+    if(savePaused())return fail('另一个页面已更新接线，请先在「本地存档」中选择进度。');
     await syncVM(true);await rpc('start',{id:n.id,mode},30000);
     planVMPoll(10);toast(vmLabel(n)+' 正在启动，等待'+(mode==='base'?'串口':'VGA')+'输出。');
   }catch(e){fail(e.message)}
@@ -7613,8 +7683,8 @@ const vmActions={
     closeDialog();render(true);
   },
   vmStart(n){promptVMStart(n)},vmConfirm(n,id){doStartVM(nodeBy(id))},
-  vmStop(n){rpc('stop',{id:n.id}).then(()=>{toast('已发送 ACPI 关机信号，等待系统停止。');planVMPoll(20)}).catch(e=>fail(e.message))},
-  vmKill(n){confirmLab('强制关闭 '+vmLabel(n),note('相当于立即切断该虚拟机电源，未写入磁盘的数据可能丢失。优先使用 sudo poweroff。','warn','alert'),()=>rpc('stop',{id:n.id,force:true}).then(()=>planVMPoll(20)).catch(e=>fail(e.message)),'强制断电',true)},
+  vmStop(n){rpc('stop',{id:n.id,nonce:liveGuest(n)?.nonce}).then(()=>{toast('已发送 ACPI 关机信号，等待系统停止。');planVMPoll(20)}).catch(e=>fail(e.message))},
+  vmKill(n){const nonce=liveGuest(n)?.nonce;confirmLab('强制关闭 '+vmLabel(n),note('相当于立即切断该虚拟机电源，未写入磁盘的数据可能丢失。优先使用 sudo poweroff。','warn','alert'),()=>rpc('stop',{id:n.id,nonce,force:true}).then(()=>planVMPoll(20)).catch(e=>fail(e.message)),'强制断电',true)},
   vmCtrl(n){sendString(n.id,'\x03');getVMTerm(n.id).term.focus()},
   vmCopy(n){let term=getVMTerm(n.id).term;return term.hasSelection()?copyText(term.getSelection()):toast('先在终端中拖动选择文字。')},
   vmPaste(){screenPaste()},
@@ -7638,7 +7708,7 @@ const vmActions={
 // video
 // Physical keyboard events and absolute tablet coordinates for the VGA path.
 // The serial xterm session is intentionally independent of the graphical tty.
-const graphics={epoch:0,timer:0,id:0,queue:Promise.resolve(),held:new Map(),lastPos:0,screenCache:new Map()};
+const graphics={epoch:0,timer:0,id:0,nonce:'',release:null,queue:Promise.resolve(),held:new Map(),lastPos:0};
 const videoMode=n=>vmUp(n)&&(liveGuest(n)?.mode!=='base'||!!ui.video?.[n.id]);
 function guestView(n){
   return `<div class="videoHost" id="guestVGA"><div class="waitingVGA">等待虚拟显卡输出…</div>
@@ -7654,12 +7724,14 @@ function keyCodeFor(ev){
 }
 function sendEvents(id,events){
   if(!vmToken||!events.length)return;
-  graphics.queue=graphics.queue.then(()=>rpc('events',{id,events})).catch(e=>{if($('#guestFrame')&&id===current().id&&vmUp(current()))toast(e.message,false)});
+  const nonce=graphics.nonce;
+  graphics.queue=graphics.queue.then(()=>rpc('events',{id,events,nonce})).catch(e=>{if($('#guestFrame')&&id===current().id&&vmUp(current()))toast(e.message,false)});
 }
 function mountGraphics(n){
   clearTimeout(graphics.timer);const el=$('#guestFrame'),epoch=++graphics.epoch;
-  if(graphics.id&&graphics.held.size)sendEvents(graphics.id,[{k:'release'}]);
+  graphics.release?.();graphics.release=null;
   graphics.held.clear();graphics.id=el?n.id:0;
+  graphics.nonce=el?liveGuest(n)?.nonce:'';
   if(!el)return;
   const id=n.id,host=$('#guestVGA'),label=$('.waitingVGA',host);let last=-1,w=1,h=1,downMask=0;
   const paint=async()=>{
@@ -7684,7 +7756,8 @@ function mountGraphics(n){
     ev.preventDefault();ev.stopPropagation();sendEvents(id,[{k:'key',key:k,down:ev.type==='keydown'}]);
   };
   el.onkeydown=el.onkeyup=keys;
-  el.onblur=()=>{if((graphics.held.size||downMask)&&vmUp(n))sendEvents(id,[{k:'release'}]);graphics.held.clear();downMask=0};
+  graphics.release=()=>{if(graphics.held.size||downMask)sendEvents(id,[{k:'release'}]);graphics.held.clear();downMask=0};
+  el.onblur=()=>{if(graphics.epoch===epoch)graphics.release?.()};
   const point=(ev,mask)=>{
     const r=el.getBoundingClientRect(),sx=bound((ev.clientX-r.left)/r.width,0,.99999),sy=bound((ev.clientY-r.top)/r.height,0,.99999);
     return {k:'pointer',x:Math.floor(sx*w),y:Math.floor(sy*h),mask};
@@ -7695,7 +7768,8 @@ function mountGraphics(n){
     if(performance.now()-graphics.lastPos<24)return;
     graphics.lastPos=performance.now();sendEvents(id,[point(e,downMask)]);
   };
-  el.onpointerdown=el.onpointerup=el.onpointercancel=e=>{
+  el.onpointercancel=el.onlostpointercapture=()=>{if(downMask&&graphics.epoch===epoch)graphics.release?.()};
+  el.onpointerdown=el.onpointerup=e=>{
     e.preventDefault();e.stopPropagation();el.focus({preventScroll:true});
     if(e.type==='pointerdown')el.setPointerCapture(e.pointerId);
     downMask=(e.buttons&1)|((e.buttons&2)<<1)|((e.buttons&4)>>1);
@@ -7725,6 +7799,7 @@ document.addEventListener('change',e=>{
 function usbManual(){
   dialog('从虚拟 U 盘安装 Ubuntu Server',`<div class="manualBody">
     ${note('适用于本地启动器的 U 盘选项。虚拟机不会访问真实磁盘、USB 设备或 Windows 分区。')}
+    ${!vmState.status.installer?note('尚未检测到安装镜像。在完整项目文件夹内打开 PowerShell，运行 <code>node runtime/setup.cjs</code> 并选 2。下载完成后重新打开启动对话框。','warn','usb'):''}
     <h3>1　启动与选择语言</h3><p>在关机状态点「启动虚拟机」，选择 U 盘安装。VGA 中单击屏幕获取焦点，选择 Try or Install Ubuntu Server 并按 Enter。启动和探测硬件需要几分钟，耐心等待语言列表。安装器为文本模式，以方向键、Tab、空格和回车操作。</p>
     <h3>2　设置键盘与网络</h3><p>选择键盘布局。对照 MAC 地址识别网卡。实测管理口 enp0s5 对应 52:54:00:4c:89:${current().id.toString(16).padStart(2,'0')}，计算口 enp0s6 对应 52:54:00:4c:04:${current().id.toString(16).padStart(2,'0')}。以安装器实际显示为准。选中网卡后进入 Edit IPv4 → Manual。</p>
     ${kv('管理网子网','192.168.137.0/24')+kv('地址',plan(current(),'mg'))+kv('网关','192.168.137.1')+kv('DNS','192.168.137.2')+kv('计算网地址',plan(current(),'fast')+'/24')}
@@ -7736,8 +7811,9 @@ function usbManual(){
 const videoActions={
   vmView(n,mode){ui.video??={};ui.video[n.id]=mode==='vga';render()},
   vmEject(n){
+    const nonce=liveGuest(n)?.nonce;
     confirmLab('拔出虚拟 U 盘',note('请先等待安装完成。复制文件时拔出介质会导致本次安装失败。','warn','alert'),async()=>{
-      try{await rpc('eject',{id:n.id});planVMPoll(60);toast('已向虚拟机发送拔盘信号。')}catch(e){fail(e.message)}
+      try{await rpc('eject',{id:n.id,nonce});planVMPoll(60);toast('已向虚拟机发送拔盘信号。')}catch(e){fail(e.message)}
     },'拔出 U 盘');
   },
   vmKey(n,key){
@@ -8230,9 +8306,9 @@ function getPrompt(n){
 }
 function openShell(n,cmd='',topic='base'){
   if(!linux(n))return dialog('启动 Linux 后再进入终端',note(n.name+' 尚未启动已安装的系统。可以从 U 盘装机，或在实验场景中载入交接环境。','warn'),act('scenarios','实验场景','','layers')+act('startKVM','查看装机控制台','primary','monitor'));
-  state.selected=n.id;ui.terminalDraft=cmd;ui.shellTopic=topic;ui.terminalIndex=0;
+  if(cmd)setPrompt(n,cmd);
+  state.selected=n.id;ui.shellTopic=topic;
   if(!kvm(n))attachPeripherals(n);save();
-  if($('#cmdline'))$('#cmdline').value=cmd;
   go('console',{real:false,remote:false});
   $('#cmdline')?.focus({preventScroll:true});
 }
@@ -8298,11 +8374,11 @@ async function submitCommand(n,input){
   let cmd=input.trim().slice(0,32000);
   if(!cmd){return}
   if(cmd==='!!')cmd=n.shell.at(-1)?.cmd||'';
-  if(cmd==='clear'){n.shell=[];ui.terminalDraft='';if($('#cmdline'))$('#cmdline').value='';save();render();$('#cmdline')?.focus();return}
+  if(cmd==='clear'){n.shell=[];setPrompt(n);save();render();$('#cmdline')?.focus();return}
   let entry={prompt,cmd,output:''};
   n.shell.push(entry);if(n.shell.length>90)n.shell.shift();
-  if($('#cmdline')){$('#cmdline').value='';$('#cmdline').disabled=true}
-  ui.terminalDraft='';ui.terminalIndex=0;ui.executing=true;
+  setPrompt(n);if($('#cmdline'))$('#cmdline').disabled=true;
+  ui.executing=true;
   try{
     let r;
     if(n.remoteId&&!['mg','fast'].some(k=>ipOnline(n,k)&&ipOnline(src,k))&&cmd!=='exit'){
@@ -8341,7 +8417,7 @@ function shellComplete(el){
   if(!matches.length)return;
   let shared=matches[0];
   for(let x of matches)while(!x.startsWith(shared))shared=shared.slice(0,-1);
-  if(matches.length===1||shared.length>part.length){el.setRangeText(shared,el.selectionStart-part.length,el.selectionStart,'end');ui.terminalDraft=el.value}
+  if(matches.length===1||shared.length>part.length){el.setRangeText(shared,el.selectionStart-part.length,el.selectionStart,'end');el.dispatchEvent(new Event('input'))}
   else toast(matches.slice(0,12).join('  ')+(matches.length>12?' …':''));
 }
 document.addEventListener('paste',e=>{
@@ -8356,10 +8432,10 @@ document.addEventListener('keydown',e=>{
   const el=e.target,n=current(),src=shellHost(n);
   if(e.ctrlKey||e.metaKey){
     if(e.key==='c'&&!window.getSelection()?.toString()&&el.selectionStart===el.selectionEnd){
-      e.preventDefault();if(src.netTry)return resolveTry(src,false);n.shell.push({prompt:getPrompt(src),cmd:el.value+'^C',output:''});el.value='';ui.terminalDraft='';render();$('#cmdline')?.focus();
+      e.preventDefault();if(src.netTry)return resolveTry(src,false);n.shell.push({prompt:getPrompt(src),cmd:el.value+'^C',output:''});setPrompt(n);render();$('#cmdline')?.focus();
     }
     if(e.key==='l'){e.preventDefault();submitCommand(n,'clear')}
-    if(e.key==='u'){e.preventDefault();el.setRangeText('',0,el.selectionStart,'end')}
+    if(e.key==='u'){e.preventDefault();el.setRangeText('',0,el.selectionStart,'end');el.dispatchEvent(new Event('input'))}
     if(e.key==='d'&&!el.value){e.preventDefault();submitCommand(n,'exit')}
     if(e.key==='a'&&!e.shiftKey&&el.selectionStart===el.selectionEnd&&el.value){/* leave Ctrl+A available to select all */}
   }
@@ -9010,14 +9086,45 @@ function writeEdit(exit=false,path=''){
     edMessage('Wrote '+body.split('\n').length+' lines · '+p);
   }catch(e){edMessage(labError(e))}
 }
+function editorRow(value,pos,delta){
+  const start=pos?value.lastIndexOf('\n',pos-1)+1:0,column=pos-start;
+  if(delta<0){
+    if(!start)return pos;
+    const prev=start<2?0:value.lastIndexOf('\n',start-2)+1;
+    return Math.min(prev+column,start-1);
+  }
+  const end=value.indexOf('\n',pos);
+  if(end===-1)return pos;
+  const next=value.indexOf('\n',end+1);
+  return Math.min(end+1+column,next<0?value.length:next);
+}
+// Keep Vim's single letters separate from toolbar actions and Nano's Y/N
+// save prompt. Typing n in normal mode must never discard an edited file.
+function normalKey(ed,key){
+  if(['d','g','y'].includes(key)&&key!==ed.prior){ed.prior=key;return ''}
+  const cmd=ed.prior===key?key+key:key;ed.prior='';
+  if(cmd==='w')return 'word';
+  if(cmd==='n')return 'findNext';
+  if(cmd==='/')return 'find';
+  return ['i','a','I','A','o','O','h','j','k','l','0','$','x','p',':','dd','yy','gg','G'].includes(cmd)?cmd:'';
+}
 function edCommand(key){
   const ed=currentEdit(),el=$('#editArea');if(!ed||!el)return;
   syncEditor();ed.msg='';
-  if(key==='cancel'||key==='Escape')return edMessage('');
+  if(key==='cancel'||key==='Escape'){ed.prior='';return edMessage('')}
+  if(key==='findNext'){
+    if(!ed.search)return edMessage('E35: No previous regular expression');
+    const next=el.value.indexOf(ed.search,el.selectionStart+1);
+    const at=next<0?el.value.indexOf(ed.search):next;
+    if(at<0)return edMessage('未找到 '+ed.search);
+    el.setSelectionRange(at,at+ed.search.length);syncEditor();return edMessage('找到 '+ed.search);
+  }
   if(key==='confirm'){
     let val=$('#edAnswer')?.value.trim()||'';
     if(ed.mode==='writeName')return writeEdit(ed.exitAfterWrite,val);
     if(ed.mode==='find'){
+      if(!val)return edMessage('');
+      ed.search=val;
       let pos=ed.buf.indexOf(val,el.selectionEnd);if(pos<0)pos=ed.buf.indexOf(val);
       if(pos<0)return edMessage('未找到 '+val);
       el.setSelectionRange(pos,pos+val.length);syncEditor();return edMessage('找到 '+val);
@@ -9043,7 +9150,7 @@ function edCommand(key){
   if(key==='w'||key==='wq')return writeEdit(key==='wq');
   if(key===':'||key==='find'){ed.mode=key===':'?'cmd':'find';edStatus();return}
   let pos=el.selectionStart,end=el.value.indexOf('\n',pos);if(end<0)end=el.value.length;
-  let start=el.value.lastIndexOf('\n',pos-1)+1;
+  let start=pos?el.value.lastIndexOf('\n',pos-1)+1:0;
   const move=(a)=>{el.setSelectionRange(Math.max(0,a),Math.max(0,a))};
   if(['i','a','o','I','A','O'].includes(key)){
     ed.mode='insert';el.readOnly=false;
@@ -9056,7 +9163,9 @@ function edCommand(key){
   }else if(key==='uncut'||key==='p')el.setRangeText(ed.cut||'',pos,pos,'end');
   else if(key==='x')el.setRangeText('',pos,Math.min(pos+1,el.value.length),'start');
   else if(key==='h')move(pos-1);else if(key==='l')move(pos+1);else if(key==='0')move(start);else if(key==='$')move(end);
-  else if(key==='j')move(end+1);else if(key==='k')move(Math.max(start-1,0));else if(key==='G')move(el.value.length);else if(key==='gg')move(0);
+  else if(key==='word')move(pos+el.value.slice(pos).match(/^\S*\s*/)[0].length);
+  else if(key==='j'||key==='k')move(editorRow(el.value,pos,key==='j'?1:-1));
+  else if(key==='G')move(el.value.length);else if(key==='gg')move(0);
   syncEditor();drawLines();edStatus();el.focus({preventScroll:true});
 }
 function edInput(e){
@@ -9071,8 +9180,7 @@ function edInput(e){
   else if(ctrl)action=({s:'w',o:'save',x:'exit',k:'cut',u:'uncut',f:'find'})[key.toLowerCase()];
   else if(ed.vi&&ed.mode==='normal'&&key.length===1){
     e.preventDefault();e.stopImmediatePropagation();
-    if(['d','g','y'].includes(key)&&key!==ed.prior){ed.prior=key;return}
-    action=ed.prior===key?key+key:key;ed.prior='';
+    action=normalKey(ed,key);
   }else if(key==='Tab'){
     e.preventDefault();e.stopImmediatePropagation();
     const el=e.target;el.setRangeText('  ',el.selectionStart,el.selectionEnd,'end');el.dispatchEvent(new Event('input'));return;
@@ -9084,13 +9192,26 @@ function virtualEditKey(k){
   const ed=currentEdit(),el=$('#edAnswer')||$('#editArea');if(!ed||!el)return;
   if(k==='Escape'||k==='CtrlC')return edCommand('cancel');
   if(k==='Enter'&&el.id==='edAnswer')return edCommand('confirm');
+  if(ed.mode==='ask'){
+    if(k==='Enter'||k.toLowerCase()==='y')return edCommand('y');
+    if(k.toLowerCase()==='n')return edCommand('n');
+    return;
+  }
   if(k==='Shift'||k==='CapsLock'){const prop=k==='Shift'?'shift':'caps';ui[prop]=!ui[prop];return}
   if(k==='Enter')k='\n';if(k==='Space')k=' ';if(k==='Tab')k='  ';
-  if(k.startsWith('Arrow')){let p=el.selectionStart+(k==='ArrowLeft'?-1:1);el.setSelectionRange(p,p);el.focus();return}
+  if(k.startsWith('Arrow')){
+    const pos=el.selectionStart;
+    const p=k==='ArrowLeft'||k==='ArrowRight'?bound(pos+(k==='ArrowLeft'?-1:1),0,el.value.length):
+      editorRow(el.value,pos,k==='ArrowUp'?-1:1);
+    el.setSelectionRange(p,p);el.focus();if(el.id==='editArea'){syncEditor();edStatus()}return;
+  }
   if(ui.shift&&shifted[k])k=shifted[k];else if(ui.shift!==ui.caps&&k.length===1)k=k.toUpperCase();
   ui.shift=false;
-  if(ed.mode==='normal')return edCommand(k);
-  if(k==='Backspace'){if(el.selectionStart>0)el.setRangeText('',el.selectionStart-1,el.selectionEnd,'end')}
+  if(ed.mode==='normal'){const action=normalKey(ed,k);if(action)edCommand(action);return}
+  if(k==='Backspace'){
+    const start=el.selectionStart,end=el.selectionEnd;
+    if(end>0)el.setRangeText('',start===end?start-1:start,end,'end');
+  }
   else el.setRangeText(k,el.selectionStart,el.selectionEnd,'end');
   el.focus();el.dispatchEvent(new Event('input'));
 }
@@ -9375,6 +9496,174 @@ srun --mpi=pmix ./${bin}${type==='hpcg'?'\ngrep -i "Final Summary" HPCG-Benchmar
 
 
 
+// storage
+// Autosave and three local checkpoints. A damaged or externally updated
+// record stays untouched until the user chooses what to keep.
+let saveIssue='',lastAuto=null;
+const saveNotes={
+  damaged:['存档异常','自动存档损坏或版本不兼容，原内容已保留。请先读取可用的手动存档，或继续当前练习。确认替换后才会恢复自动保存。'],
+  changed:['另页已更新','另一页面已更新或清除了自动存档，当前页面已暂停写入。可先保存到空的手动存档，再读取最新进度。'],
+  quota:['空间不足','浏览器存储空间不足。可删除不用的手动存档，再重试自动保存。关闭页面前请确认保存状态。'],
+  blocked:['未保存','浏览器未允许本地存储。当前改动只在本次会话中有效。请检查浏览器设置后重试。']
+};
+const savePaused=()=>saveIssue==='damaged'||saveIssue==='changed';
+const isRecord=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+function checkProgress(obj){
+  const error=()=>{throw Error('存档结构损坏或版本不兼容。')};
+  if(obj?.version!==3||!Array.isArray(obj.nodes)||obj.nodes.length<3||obj.nodes.length>23||
+    !obj.nodes.some(n=>n?.id===obj.selected)||!isRecord(obj.usb)||!isRecord(obj.switches)||
+    !Array.isArray(obj.switches.vlans)||!Array.isArray(obj.switches.sr)||!Array.isArray(obj.journal)||
+    !Array.isArray(obj.slurm?.ids)||!Array.isArray(obj.slurm?.jobs))error();
+  obj.nodes.forEach((n,i)=>{
+    if(n?.id!==i+1||typeof n.name!=='string'||!validName(n.name)||typeof n.asset!=='string'||
+      !isRecord(n.parts)||!isRecord(n.flags)||!isRecord(n.wires)||
+      ![n.ac,n.sfp,n.events,n.removed,n.shell].every(Array.isArray)||
+      Object.entries(n.wires).some(([jack,w])=>!allJacks.includes(jack)||!isRecord(w)||!['cisco','dell'].includes(w.sw)||!Number.isInteger(w.port))||
+      n.shell.some(line=>!isRecord(line)||typeof line.cmd!=='string'||typeof line.output!=='string'))error();
+    if(n.boot==='installing')n.boot='install';
+  });
+  if(obj.slurm.jobs.some(j=>!isRecord(j)||!Array.isArray(j.nodes)||!Number.isInteger(j.tasks)||
+    j.tasks<1||j.tasks>24*obj.nodes.length))error();
+  return obj;
+}
+function saveBadge(){
+  if(saveIssue)return act('slots',saveNotes[saveIssue][0],'saveStatus saveProblem','alert',saveNotes[saveIssue][1]);
+  return act('log','已保存','saveStatus','cloud','进度已保存在当前浏览器，查看操作记录');
+}
+function reportSave(issue){
+  if(saveIssue!==issue){
+    saveIssue=issue;
+    const badge=$('.headTools .saveStatus');
+    if(badge){
+      badge.outerHTML=saveBadge();
+      if(issue)toast(saveNotes[issue][0]+'，请打开「本地存档」查看。',false);
+    }
+  }
+  return !issue;
+}
+function storageErrorType(e){
+  return e?.name==='QuotaExceededError'?'quota':'blocked';
+}
+function persistProgress(expected=lastAuto){
+  try{
+    if(localStorage.getItem(labKey)!==expected)return reportSave('changed');
+    const raw=JSON.stringify(state);
+    localStorage.setItem(labKey,raw);lastAuto=raw;
+    return reportSave('');
+  }catch(e){return reportSave(storageErrorType(e))}
+}
+function save(){
+  scheduleVM();
+  if(savePaused())return false;
+  return persistProgress();
+}
+function loadState(){
+  try{lastAuto=localStorage.getItem(labKey)}
+  catch{reportSave('blocked');return}
+  if(lastAuto!==null){
+    try{state=checkProgress(JSON.parse(lastAuto));tickJobs()}
+    catch{state=makeState();reportSave('damaged')}
+    return;
+  }
+  log('实验开始，三台服务器已放置在工作台。');save();
+}
+window.addEventListener('storage',e=>{
+  if(e.key!==labKey&&e.key!==null)return;
+  // Earlier events may still be queued after a deliberate restore.
+  try{if(e.storageArea===localStorage&&localStorage.getItem(labKey)!==lastAuto)reportSave('changed')}
+  catch{reportSave('blocked')}
+});
+function checkpoint(i){
+  const key=labKey+'.save'+i;
+  let raw;
+  try{raw=localStorage.getItem(key)}catch{return {key,blocked:true}}
+  if(raw===null)return {key,raw};
+  try{
+    const item=JSON.parse(raw);
+    return {key,raw,time:item.time,state:checkProgress(item.state)};
+  }catch{return {key,raw,damaged:true}}
+}
+function slots(){
+  let body='';
+  if(saveIssue){
+    body=note(saveNotes[saveIssue][1],'warn','alert')+'<div class="row saveOptions">'+
+      (saveIssue==='changed'?act('readAuto','读取最新进度','tiny','rotate'):'')+
+      act('retryAuto',savePaused()?'替换自动存档':'重试自动保存','tiny','drive')+'</div>';
+  }
+  body+=range(3).map(i=>{
+    const slot=checkpoint(i),has=!!slot.state||slot.damaged;
+    const desc=slot.blocked?'浏览器存储不可用':slot.damaged?'无法读取 · 原内容已保留':slot.state?
+      safe(slot.time)+' · '+slot.state.nodes.length+' 台服务器':'空存档';
+    const tools=act('writeSlot:'+i,has?'覆盖':'保存','tiny','drive','',slot.blocked)+
+      act('readSlot:'+i,'读取','tiny','','',!slot.state)+(has?ib('eraseSlot:'+i,'trash','删除存档 '+i,'tiny'):'');
+    return `<div class="saveRow"><div><h3>存档 ${i}</h3><small>${desc}</small></div><div class="row">${tools}</div></div>`;
+  }).join('');
+  dialog('本地实验存档',body+note('自动保存与三个手动存档独立。存档只保留在当前浏览器和访问地址，不包含真实 Ubuntu 虚拟磁盘。'),act('close','返回'));
+}
+function restoreProgress(next,label,raw){
+  confirmLab(label,'<p>会替换离线进度和接线，可撤销。运行中的虚拟机网络可能中断。不会替换真实虚拟磁盘。</p>',()=>{
+    if(raw!==undefined){
+      try{if(localStorage.getItem(labKey)!==raw)return fail('自动存档又有更新，请重新读取。')}
+      catch{return fail('无法读取浏览器存储。')}
+      lastAuto=raw;reportSave('');
+    }
+    commit('已'+label,()=>{state=next;state.session=nowToken();resetUI();ui.view='hardware';ui.xray=false});
+  },'读取');
+}
+const storageActions={
+  slots(){slots()},
+  retryAuto(){
+    let raw;
+    try{raw=localStorage.getItem(labKey)}catch{return fail(saveNotes.blocked[1])}
+    const write=()=>{
+      if(persistProgress(raw)){scheduleVM();slots();toast('当前进度已保存，自动保存已恢复。')}
+      else{slots();fail(saveNotes[saveIssue][1])}
+    };
+    if(raw!==null&&(raw!==lastAuto||saveIssue==='damaged'||saveIssue==='changed'))
+      return confirmLab('替换自动存档','<p>使用本页当前进度替换浏览器中的自动存档？原自动存档无法撤销，三个手动存档不受影响。</p>',write,'确认替换',true);
+    write();
+  },
+  readAuto(){
+    try{
+      const raw=localStorage.getItem(labKey);
+      if(raw===null)return fail('最新自动存档已被清除。可选择手动存档，或保存本页进度。');
+      restoreProgress(checkProgress(JSON.parse(raw)),'读取最新进度',raw);
+    }catch{fail('最新自动存档无法读取，请选择手动存档。')}
+  },
+  writeSlot(n,i){
+    if(state.nodes.some(x=>x.boot==='installing'))return fail('请等安装完成后再存档。');
+    const slot=checkpoint(i);
+    if(slot.blocked)return fail(saveNotes.blocked[1]);
+    function write(){
+      try{
+        if(localStorage.getItem(slot.key)!==slot.raw)return fail('存档已变更，请重新选择。');
+        localStorage.setItem(slot.key,JSON.stringify({time:new Date().toLocaleString('zh-CN'),state}));
+        slots();toast('已写入存档 '+i);
+      }catch(e){fail(saveNotes[storageErrorType(e)][1])}
+    }
+    if(slot.raw!==null)return confirmLab('覆盖存档 '+i,'<p>仅替换这个手动存档。</p>',write,'覆盖',true);
+    write();
+  },
+  readSlot(n,i){
+    const slot=checkpoint(i);
+    if(!slot.state)return fail('存档无法读取。');
+    restoreProgress(slot.state,'读取存档 '+i);
+  },
+  eraseSlot(n,i){
+    const slot=checkpoint(i);
+    if(slot.raw==null)return fail('此存档已不可用。');
+    confirmLab('删除存档 '+i,'<p>只删除这个手动存档，操作无法撤销。当前实验进度和虚拟磁盘不受影响。</p>',()=>{
+      try{
+        if(localStorage.getItem(slot.key)!==slot.raw)return fail('存档已变更，请重新选择。');
+        localStorage.removeItem(slot.key);
+        if(saveIssue==='quota')save();
+        slots();toast('已删除存档 '+i);
+      }catch{fail('无法删除此存档。')}
+    },'删除',true);
+  }
+};
+
+
 // manual
 const tutorials=[
   ['从哪里开始','离线机架右侧列出装机检查项。较窄屏幕点顶栏的清单图标打开当前面板。左侧切换节点，下方“实验场景”可从双机交接现场或已部署的三节点环境开始。','view:hardware','进入装机工作台'],
@@ -9435,13 +9724,6 @@ function scenarios(){
   ];
   dialog('实验场景',`<p>切换时会替换离线实验与接线。可先存档，也可在切换后使用撤销。${vmToken?'不会替换 Ubuntu 虚拟磁盘，运行中的虚拟机可能断网。':''}</p>
     <div class="presets">${presets.map(([key,t,d,im])=>`<button data-act="loadScenario:${key}">${art(im)}<span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div>`,act('slots','本地存档','','drive')+act('close','返回'));
-}
-function slots(){
-  let body=range(3).map(i=>{
-    let item;try{item=JSON.parse(localStorage.getItem(labKey+'.save'+i)||'null')}catch{}
-    return `<div class="saveRow"><div><h3>存档 ${i}</h3><small>${item?safe(item.time)+' · '+item.state.nodes.length+' 台服务器':'空存档'}</small></div><div class="row">${act('writeSlot:'+i,item?'覆盖':'保存','tiny','drive')+act('readSlot:'+i,'读取','tiny','','',!item)}</div></div>`;
-  }).join('');
-  dialog('本地实验存档',body+note('自动保存与三个手动存档独立。存档只保留在当前浏览器和访问地址。保存时请等待安装结束。'),act('close','返回'));
 }
 function more(){
   dialog('实验工具',`<div class="moreGrid">
@@ -9525,21 +9807,6 @@ const manualActions={
       commit('已切换实验场景',()=>{scenario(key);resetUI();portPages={mg:0,fast:0,oob:0};Object.assign(ui,{real:false,view:key==='ready'?'slurm':'hardware',sched:key==='ready'?'queue':'setup',net:'patch',xray:false,tray:'all',bmcTab:'status',exploded:false})});
     },'载入场景');
   },
-  slots(){slots()},
-  writeSlot(n,i){
-    if(state.nodes.some(x=>x.boot==='installing'))return fail('请等安装完成后再存档。');
-    const key=labKey+'.save'+i;
-    function write(){try{localStorage.setItem(key,JSON.stringify({time:new Date().toLocaleString('zh-CN'),state}));slots();toast('已写入存档 '+i)}catch{fail('浏览器存储不可用或空间不足。')}}
-    try{if(localStorage.getItem(key))return confirmLab('覆盖存档 '+i,'<p>仅替换这个手动存档。</p>',write,'覆盖',true)}catch{}
-    write();
-  },
-  readSlot(n,i){
-    try{
-      const slot=JSON.parse(localStorage.getItem(labKey+'.save'+i));
-      if(!slot||slot.state.version!==3)return fail('存档版本不兼容。');
-      confirmLab('读取存档 '+i,'<p>恢复 '+safe(slot.time)+' 的实验进度。可撤销。</p>',()=>commit('已读取存档 '+i,()=>{state=slot.state;resetUI();ui.view='hardware';ui.xray=false}));
-    }catch{fail('无法读取存档。')}
-  },
   batch(){batchDialog()},
   batchApply(){
     const src=head(),group=$$('.batchCheck:checked').map(e=>nodeBy(e.value));if(!group.length)return fail('请至少选择一台空白节点。');
@@ -9592,26 +9859,8 @@ const section=(title,body)=>`<section class="subsection"><h3>${title}</h3>${body
 const empty=(message,sym='info')=>`<div class="empty">${icon(sym,30)}<p>${message}</p></div>`;
 const codePill=s=>`<code>${safe(s)}</code>`;
 const views=[['hardware','硬件装配','cube'],['wire','网络布线','network'],['console','系统控制台','monitor'],['bmc','带外管理','bmc'],['slurm','Slurm 调度','jobs'],['tune','性能调优','chart']];
-const ui={view:'hardware',camera:'inside',zoom:1,panX:0,panY:0,yaw:38,pitch:33,labels:true,exploded:false,part:'',step:-1,tray:'all',focus:false,drawer:'',folds:{},cable:'',source:null,target:null,net:'patch',switchTab:'dell',portPage:0,portShow:1,swport:1,wirePage:0,remote:false,shift:false,caps:false,kmenu:0,terminalIndex:0,termHistory:[],terminalDraft:'',bmcTab:'status',sched:'setup',more:false,installing:false,lesson:'guide',selectedJob:0};
-let snapshots=[],future=[],stored=true,confirmAction=null,toastTimer=0,beforeDialog=null;
-function save(){
-  scheduleVM();
-  try{localStorage.setItem(labKey,JSON.stringify(state));stored=true}catch{stored=false}
-}
-function loadState(){
-  try{
-    const raw=localStorage.getItem(labKey);
-    if(raw){
-      const obj=JSON.parse(raw);if(obj.version===3&&Array.isArray(obj.nodes)&&obj.nodes.length>=3&&obj.nodes.length<=23&&obj.nodes.every(n=>validName(n.name)&&n.parts&&n.wires)){
-        state=obj;
-        state.nodes.forEach(n=>{if(n.boot==='installing')n.boot='install'});
-        tickJobs();
-        return;
-      }
-    }
-  }catch{stored=false}
-  log('实验开始，三台服务器已放置在工作台。');save();
-}
+const ui={view:'hardware',camera:'inside',zoom:1,panX:0,panY:0,yaw:38,pitch:33,labels:true,exploded:false,part:'',step:-1,tray:'all',focus:false,drawer:'',folds:{},cable:'',source:null,target:null,net:'patch',switchTab:'dell',portPage:0,portShow:1,swport:1,wirePage:0,remote:false,shift:false,caps:false,kmenu:0,bmcTab:'status',sched:'setup',more:false,installing:false,lesson:'guide',selectedJob:0};
+let snapshots=[],future=[],confirmAction=null,toastTimer=0,beforeDialog=null;
 function toast(message,ok=true){
   if(!message)return;
   const el=$('#feedback');
@@ -9660,7 +9909,7 @@ function undo(direction){
   resetUI();tickJobs();save();render();toast(direction==='undo'?'已撤销上一次操作':'已重做操作');
 }
 function resetUI(){
-  Object.assign(ui,{wide:false,part:'',step:-1,source:null,target:null,cable:'',drawer:'',more:false,remote:false,kmenu:0,wirePage:Math.floor((current().id-1)/3),portPage:0,portShow:1,swport:1,focus:false,installing:false,terminalDraft:'',terminalIndex:0});
+  Object.assign(ui,{wide:false,part:'',step:-1,source:null,target:null,cable:'',drawer:'',more:false,remote:false,kmenu:0,wirePage:Math.floor((current().id-1)/3),portPage:0,portShow:1,swport:1,focus:false,installing:false});
   setCamera('inside',false);closeDialog();
 }
 function go(view,extra={}){
@@ -9677,7 +9926,7 @@ const mobileNav={hardware:'硬件',wire:'布线',console:'控制台',bmc:'带外
 function header(){
   return `<header id="top"><div class="brand">${ib('drawer:devices','panel','设备列表','mobileOnly')}${logo}<strong>Cluster<span>Lab</span></strong></div>
    <nav aria-label="工作区">${views.map(([key,t,i])=>act('view:'+key,'<span class="navLong">'+t+'</span><span class="navShort">'+mobileNav[key]+'</span>',ui.view===key?'active':'',i,t)).join('')}</nav>
-   <div class="headTools">${act('log',stored?'已保存':'本次会话','saveStatus',stored?'cloud':'alert',stored?'进度已保存在当前浏览器，查看操作记录':'当前浏览器无法持久保存')}<i></i>${act('manual','实验手册','manualBtn','book')}${ib('more','dots','更多操作','moreBtn')}${ib('drawer:side','checklist','打开操作面板','mobileGuide')}</div></header>`;
+   <div class="headTools">${saveBadge()}<i></i>${act('manual','实验手册','manualBtn','book')}${ib('more','dots','更多操作','moreBtn')}${ib('drawer:side','checklist','打开操作面板','mobileGuide')}</div></header>`;
 }
 function treeGroup(id,title,items){
   return `<section class="treeGroup">${act('fold:'+id,title+'<span class="count">'+items.length+'</span>','treeHead',ui.folds[id]?'right':'down')}${ui.folds[id]?'':items.join('')}</section>`;
@@ -9719,8 +9968,7 @@ function center(){
 function render(fresh=false){
   const lab=$('#lab'),scrolls={};
   if(!fresh)$$('.deviceScroll,.paneScroll,.midScroll,.trayItems,.panelContent,.termOut,.switchPortList').forEach(e=>{scrolls[e.classList[0]]=[e.scrollTop,e.scrollLeft]});
-  const prior=$('#cmdline');if(prior)ui.terminalDraft=prior.value;
-  let focusCmd=prior&&document.activeElement===prior;
+  rememberPrompt($('#cmdline'));
   lab.className='mode-'+ui.view+(ui.wide?' wideTerm':'')+(ui.focus?' focus':'')+(ui.drawer?' show-'+ui.drawer:'');
   lab.innerHTML=header()+`<div class="layout"><aside id="devices">${devices()}</aside><main id="main">${center()}</main><aside id="inspector">${rightSide()}</aside></div>${ui.drawer?'<button aria-label="收起面板" data-act="drawer" class="dismiss"></button>':''}`;
   for(let [k,[y,x]] of Object.entries(scrolls)){let e=$('.'+k);if(e){e.scrollTop=y;e.scrollLeft=x}}
@@ -9728,7 +9976,7 @@ function render(fresh=false){
   else {modelWatcher?.disconnect();clearTimeout(settleTimer);cancelAnimationFrame(drawFrame)}
   if(ui.view==='wire')mountWires();else cableWatcher?.disconnect();
   if(ui.view==='console'){
-    if($('#cmdline')){$('#cmdline').value=ui.terminalDraft;if(focusCmd)$('#cmdline').focus({preventScroll:true})}
+    if($('#cmdline'))mountPrompt(current(),$('#cmdline'));
     let out=$('.termOut');if(out)out.scrollTop=out.scrollHeight;
     if(!ui.real){mountMouse();mountEditor();if(!$('#overlay').firstChild&&!ui.drawer&&$('#cmdline:not(:disabled)')&&!window.getSelection()?.toString())$('#cmdline').focus({preventScroll:true})}
   }
@@ -9770,7 +10018,7 @@ function eventAction(raw,el){
     case 'addNow':return addNow();
     case 'copy':return copyText(el.closest('.codebox').querySelector('pre').textContent);
     default:
-      for(const actions of [measurementActions,videoActions,vmActions,netFileActions,shellActions,bookActions,hardwareActions,wireActions,kvmActions,systemActions,slurmActions,perfActions,manualActions]){
+      for(const actions of [measurementActions,videoActions,vmActions,netFileActions,shellActions,bookActions,hardwareActions,wireActions,kvmActions,systemActions,slurmActions,perfActions,storageActions,manualActions]){
         if(Object.hasOwn(actions,key))return actions[key](n,a,b,c,el);
       }
       console.warn('Unhandled action',raw);return fail('该操作暂不可用。');
@@ -9819,6 +10067,7 @@ document.addEventListener('keydown',e=>{
 loadState();
 if(vmToken&&location.search==='?ubuntu'){ui.real=true;ui.view='console'}
 render(true);
+if(saveIssue&&!ui.real)toast(saveNotes[saveIssue][0]+'，请打开「本地存档」查看。',false);
 setInterval(()=>{
   if(!state.slurm.jobs.some(j=>['PENDING','RUNNING'].includes(j.status)))return;
   const changed=tickJobs();

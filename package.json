@@ -1,16 +1,24 @@
 {
-  "name":"clusterlab-workstation",
-  "private":true,
-  "version":"2.0.0",
-  "description":"Local operating systems lab and self-contained interactive cluster practice",
-  "scripts":{"build":"node build.mjs", "start":"node runtime/server.cjs", "test":"node tests/check.cjs"},
-  "dependencies":{
-    "@xterm/xterm":"6.0.0",
-    "@xterm/addon-fit":"0.11.0",
-    "just-bash":"3.6.5",
-    "yaml":"2.9.0",
-    "buffer":"6.0.3",
-    "fflate":"0.8.2"
+  "name": "clusterlab-workstation",
+  "private": true,
+  "version": "2.0.0",
+  "description": "Local operating systems lab and self-contained interactive cluster practice",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node runtime/server.cjs",
+    "test": "node tests/check.cjs",
+    "test:quick": "node tests/runtime-quick.cjs && node tests/quick.cjs && node tests/insert.cjs"
   },
-  "devDependencies":{"esbuild":"0.25.12"}
+  "dependencies": {
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
+    "buffer": "6.0.3",
+    "fflate": "0.8.2",
+    "just-bash": "3.6.5",
+    "yaml": "2.9.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "playwright": "1.62.1"
+  }
 }

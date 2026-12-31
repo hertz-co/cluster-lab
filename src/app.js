@@ -20,26 +20,8 @@ const section=(title,body)=>`<section class="subsection"><h3>${title}</h3>${body
 const empty=(message,sym='info')=>`<div class="empty">${icon(sym,30)}<p>${message}</p></div>`;
 const codePill=s=>`<code>${safe(s)}</code>`;
 const views=[['hardware','硬件装配','cube'],['wire','网络布线','network'],['console','系统控制台','monitor'],['bmc','带外管理','bmc'],['slurm','Slurm 调度','jobs'],['tune','性能调优','chart']];
-const ui={view:'hardware',camera:'inside',zoom:1,panX:0,panY:0,yaw:38,pitch:33,labels:true,exploded:false,part:'',step:-1,tray:'all',focus:false,drawer:'',folds:{},cable:'',source:null,target:null,net:'patch',switchTab:'dell',portPage:0,portShow:1,swport:1,wirePage:0,remote:false,shift:false,caps:false,kmenu:0,terminalIndex:0,termHistory:[],terminalDraft:'',bmcTab:'status',sched:'setup',more:false,installing:false,lesson:'guide',selectedJob:0};
-let snapshots=[],future=[],stored=true,confirmAction=null,toastTimer=0,beforeDialog=null;
-function save(){
-  scheduleVM();
-  try{localStorage.setItem(labKey,JSON.stringify(state));stored=true}catch{stored=false}
-}
-function loadState(){
-  try{
-    const raw=localStorage.getItem(labKey);
-    if(raw){
-      const obj=JSON.parse(raw);if(obj.version===3&&Array.isArray(obj.nodes)&&obj.nodes.length>=3&&obj.nodes.length<=23&&obj.nodes.every(n=>validName(n.name)&&n.parts&&n.wires)){
-        state=obj;
-        state.nodes.forEach(n=>{if(n.boot==='installing')n.boot='install'});
-        tickJobs();
-        return;
-      }
-    }
-  }catch{stored=false}
-  log('实验开始，三台服务器已放置在工作台。');save();
-}
+const ui={view:'hardware',camera:'inside',zoom:1,panX:0,panY:0,yaw:38,pitch:33,labels:true,exploded:false,part:'',step:-1,tray:'all',focus:false,drawer:'',folds:{},cable:'',source:null,target:null,net:'patch',switchTab:'dell',portPage:0,portShow:1,swport:1,wirePage:0,remote:false,shift:false,caps:false,kmenu:0,bmcTab:'status',sched:'setup',more:false,installing:false,lesson:'guide',selectedJob:0};
+let snapshots=[],future=[],confirmAction=null,toastTimer=0,beforeDialog=null;
 function toast(message,ok=true){
   if(!message)return;
   const el=$('#feedback');
@@ -88,7 +70,7 @@ function undo(direction){
   resetUI();tickJobs();save();render();toast(direction==='undo'?'已撤销上一次操作':'已重做操作');
 }
 function resetUI(){
-  Object.assign(ui,{wide:false,part:'',step:-1,source:null,target:null,cable:'',drawer:'',more:false,remote:false,kmenu:0,wirePage:Math.floor((current().id-1)/3),portPage:0,portShow:1,swport:1,focus:false,installing:false,terminalDraft:'',terminalIndex:0});
+  Object.assign(ui,{wide:false,part:'',step:-1,source:null,target:null,cable:'',drawer:'',more:false,remote:false,kmenu:0,wirePage:Math.floor((current().id-1)/3),portPage:0,portShow:1,swport:1,focus:false,installing:false});
   setCamera('inside',false);closeDialog();
 }
 function go(view,extra={}){
@@ -105,7 +87,7 @@ const mobileNav={hardware:'硬件',wire:'布线',console:'控制台',bmc:'带外
 function header(){
   return `<header id="top"><div class="brand">${ib('drawer:devices','panel','设备列表','mobileOnly')}${logo}<strong>Cluster<span>Lab</span></strong></div>
    <nav aria-label="工作区">${views.map(([key,t,i])=>act('view:'+key,'<span class="navLong">'+t+'</span><span class="navShort">'+mobileNav[key]+'</span>',ui.view===key?'active':'',i,t)).join('')}</nav>
-   <div class="headTools">${act('log',stored?'已保存':'本次会话','saveStatus',stored?'cloud':'alert',stored?'进度已保存在当前浏览器，查看操作记录':'当前浏览器无法持久保存')}<i></i>${act('manual','实验手册','manualBtn','book')}${ib('more','dots','更多操作','moreBtn')}${ib('drawer:side','checklist','打开操作面板','mobileGuide')}</div></header>`;
+   <div class="headTools">${saveBadge()}<i></i>${act('manual','实验手册','manualBtn','book')}${ib('more','dots','更多操作','moreBtn')}${ib('drawer:side','checklist','打开操作面板','mobileGuide')}</div></header>`;
 }
 function treeGroup(id,title,items){
   return `<section class="treeGroup">${act('fold:'+id,title+'<span class="count">'+items.length+'</span>','treeHead',ui.folds[id]?'right':'down')}${ui.folds[id]?'':items.join('')}</section>`;
@@ -147,8 +129,7 @@ function center(){
 function render(fresh=false){
   const lab=$('#lab'),scrolls={};
   if(!fresh)$$('.deviceScroll,.paneScroll,.midScroll,.trayItems,.panelContent,.termOut,.switchPortList').forEach(e=>{scrolls[e.classList[0]]=[e.scrollTop,e.scrollLeft]});
-  const prior=$('#cmdline');if(prior)ui.terminalDraft=prior.value;
-  let focusCmd=prior&&document.activeElement===prior;
+  rememberPrompt($('#cmdline'));
   lab.className='mode-'+ui.view+(ui.wide?' wideTerm':'')+(ui.focus?' focus':'')+(ui.drawer?' show-'+ui.drawer:'');
   lab.innerHTML=header()+`<div class="layout"><aside id="devices">${devices()}</aside><main id="main">${center()}</main><aside id="inspector">${rightSide()}</aside></div>${ui.drawer?'<button aria-label="收起面板" data-act="drawer" class="dismiss"></button>':''}`;
   for(let [k,[y,x]] of Object.entries(scrolls)){let e=$('.'+k);if(e){e.scrollTop=y;e.scrollLeft=x}}
@@ -156,7 +137,7 @@ function render(fresh=false){
   else {modelWatcher?.disconnect();clearTimeout(settleTimer);cancelAnimationFrame(drawFrame)}
   if(ui.view==='wire')mountWires();else cableWatcher?.disconnect();
   if(ui.view==='console'){
-    if($('#cmdline')){$('#cmdline').value=ui.terminalDraft;if(focusCmd)$('#cmdline').focus({preventScroll:true})}
+    if($('#cmdline'))mountPrompt(current(),$('#cmdline'));
     let out=$('.termOut');if(out)out.scrollTop=out.scrollHeight;
     if(!ui.real){mountMouse();mountEditor();if(!$('#overlay').firstChild&&!ui.drawer&&$('#cmdline:not(:disabled)')&&!window.getSelection()?.toString())$('#cmdline').focus({preventScroll:true})}
   }
@@ -198,7 +179,7 @@ function eventAction(raw,el){
     case 'addNow':return addNow();
     case 'copy':return copyText(el.closest('.codebox').querySelector('pre').textContent);
     default:
-      for(const actions of [measurementActions,videoActions,vmActions,netFileActions,shellActions,bookActions,hardwareActions,wireActions,kvmActions,systemActions,slurmActions,perfActions,manualActions]){
+      for(const actions of [measurementActions,videoActions,vmActions,netFileActions,shellActions,bookActions,hardwareActions,wireActions,kvmActions,systemActions,slurmActions,perfActions,storageActions,manualActions]){
         if(Object.hasOwn(actions,key))return actions[key](n,a,b,c,el);
       }
       console.warn('Unhandled action',raw);return fail('该操作暂不可用。');
@@ -247,6 +228,7 @@ document.addEventListener('keydown',e=>{
 loadState();
 if(vmToken&&location.search==='?ubuntu'){ui.real=true;ui.view='console'}
 render(true);
+if(saveIssue&&!ui.real)toast(saveNotes[saveIssue][0]+'，请打开「本地存档」查看。',false);
 setInterval(()=>{
   if(!state.slurm.jobs.some(j=>['PENDING','RUNNING'].includes(j.status)))return;
   const changed=tickJobs();

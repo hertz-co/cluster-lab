@@ -7,6 +7,7 @@ const {spawn,execFile}=require('node:child_process');
 const {promisify}=require('node:util');
 const {randomBytes}=require('node:crypto');
 const {Display}=require('./display.cjs');
+const {SerialHistory}=require('./serial.cjs');
 const {mac,createSeed,nameOf}=require('./seed.cjs');
 const dir=path.resolve(__dirname,'..','..','UbuntuLab-data');
 const exe=path.join(dir,'qemu','bin','qemu-system-x86_64.exe');
@@ -16,10 +17,16 @@ const newId=()=>randomBytes(12).toString('hex');
 const base='ubuntu-24.04-base.qcow2';
 const RAM=1280,CORES=2,LIMIT=4;
 const iso='ubuntu-22.04.5-live-server-amd64.iso';
-function hasISO(){
+function hasQemu(folder=dir){
+  const q=path.join(folder,'qemu');
+  return !fs.existsSync(path.join(q,'.preparing'))&&
+    ['bin/qemu-system-x86_64.exe','bin/qemu-img.exe','share/qemu/bios-256k.bin','share/qemu/vgabios-stdvga.bin',
+      'share/qemu/edk2-x86_64-code.fd','share/qemu/edk2-i386-vars.fd'].every(f=>fs.statSync(path.join(q,f),{throwIfNoEntry:false})?.size>0);
+}
+function hasISO(folder=dir){
  try{
-  const meta=JSON.parse(fs.readFileSync(path.join(dir,'installer.json'),'utf8'));
-  return meta.image===iso&&meta.sha256==='9bc6028870aef3f74f4e16b900008179e78b130e6b0b9a140635434a46aa98b0'&&fs.statSync(path.join(dir,iso)).size===2136926208;
+  const meta=JSON.parse(fs.readFileSync(path.join(folder,'installer.json'),'utf8'));
+  return meta.image===iso&&meta.sha256==='9bc6028870aef3f74f4e16b900008179e78b130e6b0b9a140635434a46aa98b0'&&fs.statSync(path.join(folder,iso)).size===2136926208;
  }catch{return false}
 }
 const usbDisk=(id,test)=>{checkId(id);return (test?'test-install-':'install-')+nameOf(id)+'.qcow2'};
@@ -75,11 +82,12 @@ function packetReader(sock,send){
     }
   });
 }
-function openOwner(id){return {id,nonce:newId(),links:{},ports:{},resources:new Set(),dead:false,serial:Buffer.alloc(0),offset:0,bytes:0,error:'',started:Date.now(),state:'booting'}}
-function serial(g,chunk){
-  if(!chunk.length)return;
-  g.serial=Buffer.concat([g.serial,chunk]);g.bytes+=chunk.length;
-  if(g.serial.length>480*1024){g.serial=g.serial.subarray(g.serial.length-400*1024);g.offset=g.bytes-g.serial.length}
+function openOwner(id){
+  return {
+    id,nonce:newId(),links:{},ports:{},resources:new Set(),dead:false,
+    history:new SerialHistory(),error:'',started:Date.now(),state:'booting',
+    get serial(){return this.history.read(this.history.offset,this.history.capacity).bytes}
+  };
 }
 function qmp(g,name,args){
   if(g.qmp?.writable&&!g.dead)g.qmp.write(JSON.stringify({execute:name,...(args?{arguments:args}:{})})+'\r\n');
@@ -89,7 +97,7 @@ class Rack{
     this.nodes=new Map();this.router=null;this.test=test;this.wan=false;
     this.topology={};this.error='';this.closing=false;
   }
-  available(){return [exe,img,path.join(dir,base)].every(f=>fs.existsSync(f))}
+  available(){return hasQemu()&&fs.existsSync(path.join(dir,base))}
   frame(src,key,packet){
     const vlan=key==='wan'?(this.wan?137:0):this.topology[src.id]?.[key];
     if(!vlan)return;
@@ -145,7 +153,7 @@ class Rack{
         let value;try{value=JSON.parse(line)}catch{continue}
         if(value.QMP){qmp(g,'qmp_capabilities');continue}
         if(value.error){g.error='QMP: '+value.error.desc;continue}
-        if(value.return&&!g.qmpReady){g.qmpReady=true;this.applyLinks(g);if(g.mode!=='base')g.state='running'}
+        if(value.return&&!g.qmpReady){g.qmpReady=true;this.applyLinks(g);if(g.state==='stopping')qmp(g,'system_powerdown');else if(g.mode!=='base')g.state='running'}
         if(value.event==='SHUTDOWN')g.state='stopping';
         if(value.event==='DEVICE_DELETED'&&value.data?.device==='usbstick')g.media=false;
         if(value.event==='RESET'&&g.state==='stopping')g.state='running';
@@ -173,7 +181,7 @@ class Rack{
       if(!custom)createSeed(dir,id,'v1',file+'.seed');
       if(custom&&!fs.existsSync(path.join(dir,file+'.vars.fd')))fs.copyFileSync(path.join(dir,'qemu','share','qemu','edk2-i386-vars.fd'),path.join(dir,file+'.vars.fd'),fs.constants.COPYFILE_EXCL);
       const [videoPort,control,mg,fast,serialPort]=await Promise.all([port(g,sock=>{g.display=new Display(sock)}),port(g,sock=>this.handleQmp(g,sock)),this.bind(g,'mg'),this.bind(g,'fast'),
-        port(g,sock=>{g.tty=sock;sock.on('data',d=>{if(g.state==='booting')g.state='running';serial(g,d)})})]);
+        port(g,sock=>{g.tty=sock;sock.on('data',d=>{if(g.state==='booting')g.state='running';g.history.append(d)})})]);
       if(this.wan)await this.routerOn();
       if(this.closing||g.dead){stopPorts(g);return}
       const card=(key,pt)=>[...netArgs('eth'+key,pt),'-device','virtio-net-pci,id=nic'+key+',netdev=eth'+key+',mac='+mac(id,key)+',romfile='];
@@ -233,16 +241,22 @@ class Rack{
     checkId(id);const g=this.nodes.get(id);if(!g||g.dead)return;
     g.state='stopping';
     if(force){if(g.child)g.child.kill();else stopPorts(g)}
-    else qmp(g,'system_powerdown');
+    else if(g.qmpReady)qmp(g,'system_powerdown');
   }
   status(id=1,pos=0,nonce=''){
     checkId(id);
     const g=this.nodes.get(id);
-    const start=g&&g.nonce===nonce&&Number.isSafeInteger(pos)&&pos>=g.offset&&pos<=g.bytes?pos:g?.offset||0;
-    const serial=g?.serial.subarray(start-(g?.offset||0),start-(g?.offset||0)+65536)||Buffer.alloc(0);
-    return {available:this.available(),installer:hasISO(),manualDisk:fs.existsSync(path.join(dir,usbDisk(id,this.test))),nodes:[...this.nodes.values()].map(node=>({id:node.id,state:node.state,links:node.links,mode:node.mode,media:node.media,ram:node.ram,started:node.started,error:node.error})),ram:RAM,cpus:CORES,limit:LIMIT,
+    const cursor=g?.nonce===nonce?pos:0;
+    const page=g?.history.read(cursor);
+    const now=Date.now();
+    // A connected terminal polls frequently. Probe the on-disk media at most
+    // once per second and always recheck inside start() before opening a VM.
+    if(!this.mediaInfo||now-this.mediaInfo.time>=1000){
+      this.mediaInfo={time:now,available:this.available(),installer:hasISO()};
+    }
+    return {available:this.mediaInfo.available,installer:this.mediaInfo.installer,manualDisk:fs.existsSync(path.join(dir,usbDisk(id,this.test))),nodes:[...this.nodes.values()].map(node=>({id:node.id,nonce:node.nonce,state:node.state,links:node.links,mode:node.mode,media:node.media,ram:node.ram,started:node.started,error:node.error})),ram:RAM,cpus:CORES,limit:LIMIT,
       wan:!!(this.wan&&this.router?.ports?.wan?.writable),gatewayError:this.error,
-      output:serial.toString('base64'),pos:start+serial.length,nonce:g?.nonce||'',more:!!(g&&start+serial.length<g.bytes)};
+      output:page?.bytes.toString('base64')||'',pos:page?.pos||0,nonce:g?.nonce||'',more:!!page?.more,dropped:!!page?.dropped};
   }
   async shutdown(){
     this.closing=true;
@@ -253,5 +267,5 @@ class Rack{
     this.routerOff();
   }
 }
-module.exports={Rack,dir,exe,img,diskFor,publicPacket,base};
+module.exports={Rack,dir,exe,img,diskFor,publicPacket,base,hasISO,hasQemu};
 

@@ -124,7 +124,7 @@ function startInstall(n){
   if(!image||!volumeOK(n)||!n.on||n.boot!=='install')return fail('介质或目标盘当前不可用。');
   commit('开始安装 '+image,()=>{
     resetOS(n);n.install={name,user,uid,sshd,layout,tz,image,time:Date.now()};n.boot='installing';
-    ui.drawer='';ui.terminalDraft='';
+    ui.drawer='';
   });
 }
 const installDuration=4600,installSteps=['创建 GPT 和 EFI 系统分区','格式化目标卷，挂载根文件系统','展开基础系统与驱动','写入用户和服务配置','注册 GRUB 和 UEFI 启动项'];
@@ -154,7 +154,7 @@ function chooseBoot(n,key){
     if(key==='virtual')return fail('需要在线的 IMM2 及已挂载的远程镜像。');
     return fail(key==='pxe'?'此实验没有部署 PXE 服务，请使用 U 盘或虚拟媒体。':'当前逻辑盘尚未安装操作系统。');
   }
-  commit('启动 '+opt[1],()=>{n.installSource=key;n.boot=key==='disk'?'linux':'install';ui.kmenu=0;ui.terminalDraft=''});
+  commit('启动 '+opt[1],()=>{n.installSource=key;n.boot=key==='disk'?'linux':'install';ui.kmenu=0});
 }
 const keyRows=[
   ['Escape','F1','F2','F3','F4','F5','F6','F7','F8','F9','F10','F11','F12'],
@@ -221,7 +221,7 @@ function writeKey(input,value){
   if(value==='Backspace'){
     if(start>0||start!==end)input.setRangeText('',start===end?start-1:start,end,'end');
   }else input.setRangeText(value,start,end,'end');
-  input.focus({preventScroll:true});ui.terminalDraft=input.value;
+  input.focus({preventScroll:true});input.dispatchEvent(new Event('input'));
 }
 function sendKey(n,k,direct=false){
   if(!hasKeyboard(n))return fail('先连接 USB 键盘，或打开远程 KVM。');
@@ -255,7 +255,7 @@ function sendKey(n,k,direct=false){
   if(k==='Shift'||k==='CapsLock'){
     const prop=k==='Shift'?'shift':'caps';ui[prop]=!ui[prop];$$('.key.'+k).forEach(el=>el.classList.toggle('held',ui[prop]));return;
   }
-  if(k==='CtrlC'||k==='Escape'){input.value='';ui.terminalDraft='';input.focus();return}
+  if(k==='CtrlC'||k==='Escape'){setPrompt(n);input.focus();return}
   if(k==='ArrowUp'||k==='ArrowDown')return historyMove(n,k==='ArrowUp'?1:-1);
   if(k==='ArrowLeft'||k==='ArrowRight'){
     let pos=bound(input.selectionStart+(k==='ArrowLeft'?-1:1),0,input.value.length);input.setSelectionRange(pos,pos);input.focus();return;
@@ -351,7 +351,7 @@ const kvmActions={
   osSettings(n){osSettings(n)},installOS(n){startInstall(n)},
   firstBoot(n){
     if(!n.os||n.boot!=='installed')return fail('请先完成安装。');
-    commit('已从 VD0 启动 Linux',()=>{n.usb=false;n.virtualISO='';n.boot='linux';ui.drawer='';ui.terminalDraft='';eventMsg(n,'GRUB → kernel / initramfs → systemd')});
+    commit('已从 VD0 启动 Linux',()=>{n.usb=false;n.virtualISO='';n.boot='linux';ui.drawer='';eventMsg(n,'GRUB → kernel / initramfs → systemd')});
   },
   reinstall(n){
     if(!hasUSB(n)&&!n.virtualISO)return usbDialog(n);

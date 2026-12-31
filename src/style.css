@@ -59,6 +59,10 @@ svg,.ic{display:block;flex:none}.ic{vertical-align:middle}.ic+span{min-width:0}
 .headTools .manualBtn{padding:7px 10px;gap:7px;white-space:nowrap}
 .headTools .saveStatus{color:var(--muted);padding:4px 8px;gap:6px;font-size:.83rem;white-space:nowrap}
 .headTools .saveStatus svg{color:#6e819b}
+.headTools .saveStatus.saveProblem{display:flex;background:#fff5e5;color:#8f490c}
+.headTools .saveProblem svg{color:currentColor}
+.saveOptions{justify-content:flex-end;flex-wrap:wrap;margin:10px 0 16px}
+.saveRow .row{flex-wrap:wrap;gap:6px}
 .mobileOnly,.mobileGuide,.dismiss{display:none}
 .layout{flex:1;min-height:0;display:grid;grid-template-columns:var(--aside) minmax(0,1fr) var(--right)}
 #devices,#inspector,#main{display:flex;flex-direction:column;min-height:0;min-width:0;position:relative;background:#fff}

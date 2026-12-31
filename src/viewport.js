@@ -83,24 +83,30 @@ function paintModel(quick=false){
   let stage=$('#stage');if(!stage||!meshCache)return;
   const n=current(),model=meshCache.model,canvas=$('#model'),shadow=$('#shadow'),w=stage.clientWidth,h=stage.clientHeight;
   if(w<10||h<10)return;
+  const viewKey=[meshCache.key,w,h,ui.yaw,ui.pitch,ui.zoom,ui.panX,ui.panY,ui.part,ui.exploded].join('|');
+  if(quick==='mount')quick=renderCache?.key!==viewKey;
   const sharp=quick?Math.min(1,720/w):Math.min(2.4,Math.max(1.05,Math.sqrt(2350000/(w*h))));
   const flat=ui.camera==='front'||ui.camera==='rear';
   const cam=projection(w,h,ui.yaw,ui.pitch,ui.zoom,ui.panX,ui.panY,flat,ui.exploded);
-  const key=[meshCache.key,w,h,ui.yaw,ui.pitch,ui.zoom,ui.panX,ui.panY,ui.part,ui.exploded,sharp].join('|');
+  const key=viewKey;
   const WW=Math.round(w*sharp),HH=Math.round(h*sharp);
+  if(canvas.width!==WW||canvas.height!==HH){canvas.width=WW;canvas.height=HH}
+  const surface=canvas.getContext('2d');
   if(renderCache?.key===key&&!quick){
-    canvas.width=WW;canvas.height=HH;canvas.getContext('2d').drawImage(renderCache.cache,0,0);
+    surface.clearRect(0,0,WW,HH);surface.drawImage(renderCache.cache,0,0);
+    canvas.pickMap=renderCache;
   }else{
     const fullCam=projection(WW,HH,ui.yaw,ui.pitch,ui.zoom,ui.panX*sharp,ui.panY*sharp,flat,ui.exploded);
-    canvas.width=WW;canvas.height=HH;
-    const hit=drawAssembly(canvas.getContext('2d'),model,fullCam,WW,HH,quick,model.map.get(ui.part)??-1);
+    const hit=drawAssembly(surface,model,fullCam,WW,HH,quick,model.map.get(ui.part)??-1);
+    canvas.pickMap=hit;
     if(!quick){
       let cache=document.createElement('canvas');cache.width=WW;cache.height=HH;cache.getContext('2d').drawImage(canvas,0,0);
       renderCache={key,cache,...hit};
     }
   }
-  shadow.width=w;shadow.height=h;
-  const ctx=shadow.getContext('2d'),poly=[[0,-8],[450,-8],[450,649],[0,649]].map(([x,y])=>cam.p(x,y,0));
+  if(shadow.width!==w||shadow.height!==h){shadow.width=w;shadow.height=h}
+  const ctx=shadow.getContext('2d');ctx.clearRect(0,0,w,h);
+  const poly=[[0,-8],[450,-8],[450,649],[0,649]].map(([x,y])=>cam.p(x,y,0));
   if(flat){
     ctx.fillStyle='#20365533';ctx.filter='blur(8px)';ctx.fillRect(w*.5+ui.panX-221*cam.k,Math.min(h-12,h*.5+ui.panY+42*cam.k),442*cam.k,12);
   }else{
@@ -121,8 +127,9 @@ function queueModel(quick=true){
   if(quick)settleTimer=setTimeout(()=>paintModel(false),160);
 }
 function hitAt(e){
-  const el=$('#model');if(!el||!renderCache)return '';
-  let rc=el.getBoundingClientRect(),{width,height,ids,names}=renderCache;
+  const el=$('#model');if(!el?.pickMap)return '';
+  const rc=el.getBoundingClientRect(),{width,height,ids,names}=el.pickMap;
+  if(!rc.width||!rc.height||e.clientX<rc.left||e.clientY<rc.top||e.clientX>=rc.right||e.clientY>=rc.bottom)return '';
   const x=Math.floor((e.clientX-rc.left)*width/rc.width),y=Math.floor((e.clientY-rc.top)*height/rc.height);
   return names[ids[y*width+x]]||'';
 }
@@ -139,11 +146,11 @@ function mountModel(){
   let cover=n.cover&&!ui.xray,exp=ui.exploded&&!cover;
   let key=JSON.stringify([n.id,n.parts,cover,n.fault,n.on,n.locate,n.ac,n.wires,n.sfp,n.display,n.mouse,n.keyboard,n.usb,n.serial,exp]);
   if(key!==meshCache?.key)meshCache={key,model:makeMachine({...n,cover},exp)};
-  modelWatcher?.disconnect();
-  if(!renderCache||!renderCache.key.startsWith(key+'|'))paintModel(true);
+  modelWatcher?.disconnect();panGesture=null;
+  paintModel('mount');
   modelWatcher=new ResizeObserver(()=>queueModel(false));modelWatcher.observe(stage);
   stage.addEventListener('pointerdown',e=>{
-    if(e.target.closest('button')||e.button===2)return;
+    if(panGesture||!e.isPrimary||e.target.closest('button')||e.button===2)return;
     e.preventDefault();stage.setPointerCapture(e.pointerId);
     panGesture={id:e.pointerId,x:e.clientX,y:e.clientY,yaw:ui.yaw,pitch:ui.pitch,px:ui.panX,py:ui.panY,key:hitAt(e),pan:e.button===1||e.shiftKey,moved:false};
     $('#hoverTip').style.display='none';
@@ -179,7 +186,12 @@ function mountModel(){
     else if($('#workbench').classList.contains('flat')&&ui.camera==='free')render();
     else queueModel(false);
   });
-  stage.addEventListener('pointercancel',()=>{panGesture=null;queueModel(false)});
+  const abortDrag=e=>{
+    if(panGesture?.id!==e.pointerId)return;
+    panGesture=null;stage.classList.remove('moving');queueModel(false);
+  };
+  stage.addEventListener('pointercancel',abortDrag);
+  stage.addEventListener('lostpointercapture',abortDrag);
   stage.addEventListener('wheel',e=>{
     e.preventDefault();let rc=stage.getBoundingClientRect();
     changeZoom(e.deltaY>0?-.13:.13,[e.clientX-rc.left-rc.width/2,e.clientY-rc.top-rc.height/2]);

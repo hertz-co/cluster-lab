@@ -15,6 +15,8 @@
 
 网页内置三台模拟服务器，可扩展到 23 台。终端、文件、网络、Slurm 和基准测试在浏览器中模拟，HPL、HPCG 和功耗数值用于比较调参效果。机架存档只保存在当前浏览器和访问地址下。换电脑、换浏览器或移动 HTML 后，原进度可能无法读取。可在右上角菜单选择 **下载实验报告** 保留记录，报告无法恢复存档。
 
+在 **更多 → 本地存档** 可保存三个独立进度。遇到存档损坏或另一页面已更新，自动保存会暂停。建议先把当前练习存到空位，再读取最新进度或确认替换。浏览器空间不足时，可删除不需要的手动存档后重试。离线控制台切换节点时会暂存未执行的命令，按 ↑、↓ 浏览历史可回到原草稿。刷新页面不会保留命令草稿。
+
 ## 方式二 · 网页与 Ubuntu 虚拟机一起使用
 
 网页负责操作和显示，QEMU 在你的电脑上运行各节点。命令在对应的 Ubuntu 系统中执行。**GitHub 的 ZIP 包含网页、源码和启动器。QEMU 和 Ubuntu 镜像由下方脚本另行下载。** 每位使用者都有独立的虚拟磁盘。
@@ -23,7 +25,7 @@
 
 - 使用 **Windows x64**，安装 [Node.js 22 或以上版本](https://nodejs.org/) 和支持 Zstandard 的 [Python 3.14](https://www.python.org/downloads/)。Python 用于下载和解包，日常启动只需要 Node.js 和已下载的数据。
 - 建议运行三个预装节点时有至少 8 GiB 可用内存，并为镜像、缓存和虚拟磁盘增长留出空间。
-- [下载完整项目 ZIP](https://github.com/hertz-co/cluster-lab/archive/refs/heads/main.zip)，将其**完整解压**到可写目录。进入能看到 `runtime`、`dist` 和 `启动 Ubuntu 实验室.cmd` 的文件夹，在文件资源管理器地址栏输入 `powershell` 并回车。项目已附带构建好的网页，无需运行 `npm install`。
+- [下载完整项目 ZIP](https://github.com/hertz-co/cluster-lab/archive/refs/heads/main.zip)，将其**完整解压**到可写目录。进入能看到 `runtime`、`dist` 和 `启动 Ubuntu 实验室.cmd` 的文件夹。项目已附带构建好的网页，无需运行 `npm install`。
 
 已安装 Git 的用户也可以用这两条命令代替下载和解压。
 
@@ -32,18 +34,19 @@ git clone https://github.com/hertz-co/cluster-lab.git
 Set-Location cluster-lab
 ```
 
-### 2. 首次下载运行环境
+### 2. 双击启动器，选择安装方式
 
-在刚打开的 **Windows PowerShell** 中逐行执行。确认版本正确，每条命令成功后再执行下一条。
+双击 **`启动 Ubuntu 实验室.cmd`**。首次运行会显示各组件的状态、数据目录和可用磁盘空间。按数字后回车，启动器会自动查找 Python，只下载缺少的组件并校验下载文件。
 
-```powershell
-node --version
-python --version
-python -B runtime/fetch.py qemu
-python -B runtime/fetch.py ubuntu
-```
+| 输入 | 适用场景 | 准备内容 |
+| --- | --- | --- |
+| `1` | 直接练习 Linux、组网和 Slurm | QEMU 和 Ubuntu 24.04 预装基础盘 |
+| `2` | 还想从 U 盘启动、分区和安装 | 以上组件与 Ubuntu Server 22.04.5 安装镜像，额外约 2 GB |
+| `0` 或直接回车 | 暂时只使用网页 | 退出，不下载文件 |
 
-如果 `python` 指向其他版本，可将命令中的 `python` 换成 `py -3.14`。脚本会校验下载内容，并在项目文件夹**旁边**创建 `UbuntuLab-data`。两个文件夹应保持同级。
+准备完成后会打开本机网页。以后双击即可启动。中途断网时可重新双击，启动器会复用缓存，在服务器支持时续传。安装镜像可以稍后添加，在项目目录打开 PowerShell，运行 `node runtime/setup.cjs` 并选 `2`。若只想检查文件是否就绪，运行 `node runtime/setup.cjs --check`，该命令不会下载文件或启动虚拟机。
+
+数据放在项目文件夹**旁边**的 `UbuntuLab-data`。两个文件夹应保持同级。
 
 ```text
 我的实验目录/
@@ -56,14 +59,25 @@ python -B runtime/fetch.py ubuntu
     └── ubuntu-24.04-base.qcow2
 ```
 
-**按需选择以下两项。** 想直接进入 Ubuntu 24.04 命令行，可以跳到第 3 步。
+<details>
+<summary>手动准备各组件或预装课程工具（可选）</summary>
 
-- **练习从虚拟 U 盘安装系统**。运行 `python -B runtime/installer.py`，额外下载约 2 GB 的 Ubuntu Server 22.04.5 原版 ISO。安装到独立的 24 GiB 虚拟盘，不需要物理 U 盘。
-- **预装常用工具并缓存课程软件包**。在第一次创建节点前运行 `node tests/prepare-guest.cjs`。它使用单独的临时来宾准备 Nano、OpenSSH Server 等工具并缓存部分 MPI 和 Slurm 软件包。此步骤需要联网，耗时较长。已有节点不会自动改用新工具层。
+在项目文件夹的地址栏输入 `powershell` 并回车。确认 Python 为 3.14，可用 `py -3.14` 代替下方的 `python`。已有运行环境可以跳过这些命令。
+
+```powershell
+python -B runtime/fetch.py qemu
+python -B runtime/fetch.py ubuntu
+# 仅在需要虚拟 U 盘时执行下一行
+python -B runtime/installer.py
+```
+
+若希望预装常用工具，可在环境准备完成、第一次创建节点前运行 `node tests/prepare-guest.cjs`。它使用单独的临时来宾准备 Nano、OpenSSH Server 等工具并缓存部分 MPI 和 Slurm 软件包。此步骤需要联网，耗时较长。已有节点不会自动改用新工具层。
+
+</details>
 
 ### 3. 启动节点
 
-1. 双击 **`启动 Ubuntu 实验室.cmd`** 并保留窗口。若浏览器没有自动打开，访问 [本机实验室](http://127.0.0.1:47821/?ubuntu)。请使用启动器提供的本机页面，双击 `dist/index.html` 只会进入方式一。
+1. 保留启动窗口。若浏览器没有自动打开，访问 [本机实验室](http://127.0.0.1:47821/?ubuntu)。请使用启动器提供的本机页面，双击 `dist/index.html` 只会进入方式一。
 2. 选中 **node001 → 启动虚拟机 → Ubuntu 24.04 预装盘**，保留自动补齐管理网与计算网接线。若要练习手动分区，先下载 ISO，再选择 **U 盘安装**。
 3. 等待预装系统自动登录 `asc`。在页面的 Ubuntu 终端中运行下面三条命令，检查系统版本、节点名和网卡地址。
 
@@ -83,8 +97,8 @@ ip -br address
 
 | 现象 | 处理方式 |
 | --- | --- |
-| 启动器提示 `Missing UbuntuLab-data` | 检查第 2 步是否成功，以及 `UbuntuLab-data` 是否和项目文件夹同级。请保留已有系统盘及它们依赖的基础镜像。 |
-| 找不到 U 盘安装选项 | 运行 `python -B runtime/installer.py`，完成后重新打开启动对话框。 |
+| 环境不完整或找不到基础盘 | 运行 `node runtime/setup.cjs --check`。已有节点盘依赖原基础盘，缺失时请恢复配套备份，或在另一个父目录中新建实验环境。 |
+| 找不到 U 盘安装选项 | 在项目目录运行 `node runtime/setup.cjs` 并选 `2`，完成后重新打开启动对话框。 |
 | Ubuntu 缺少 `nano`、`ping` 或 SSH 服务 | 基础盘是最小系统。接通管理网和 WAN，在来宾内运行 `sudo apt update` 和 `sudo apt install nano iputils-ping openssh-server`。 |
 | 页面打不开或提示端口被占用 | 检查是否已经运行了一个启动器，使用现有窗口中的本地地址。 |
 | 上游包下载失败 | 先检查网络，再重试对应命令。旧版本包可能已从镜像站移除。不要用另一版本的基础盘覆盖已有节点的底盘。 |
@@ -186,6 +200,13 @@ npm ci
 npm run build
 ```
 
-界面测试使用 Playwright 和 Chromium，可通过 `CHROME_PATH` 指定浏览器路径。配置测试环境后，`node tests/insert.cjs` 可短测鼠标装拆，`npm test` 可运行网页回归测试。虚拟机专项测试另需本地运行环境。
+使用 `npm ci` 时会一并安装 Playwright。测试会尝试使用本机 Chrome 或 Edge，也可设置 `CHROME_PATH` 指向浏览器。未安装浏览器时，先运行 `npx playwright install chromium`。
+
+```powershell
+npm run test:quick
+python -B tests/downloads.py
+```
+
+第一条命令短测启动器、串口、节点输入、存档恢复和鼠标装拆，第二条用模拟响应检查断点续传和文件校验。两项都不启动虚拟机，也不下载大镜像。`npm test` 用于更完整的网页回归测试。
 
 项目使用的网页依赖、Ubuntu 镜像、便携式 QEMU 及硬件参考资料见 [THIRD_PARTY.md](THIRD_PARTY.md)。虚拟机软件包清单见 [runtime/msys2.lock.json](runtime/msys2.lock.json)。

@@ -73,8 +73,11 @@ function powerError(n){
   if(!powered(n))return '请给至少一个电源模块接入电源线。';
   return hardwareError(n);
 }
+// Unsubmitted shell input belongs to a single live console, never to a saved image.
+const promptDrafts=new WeakMap();
 function switchHost(n,on,post=false){
   if(on&&powerError(n))return powerError(n);
+  promptDrafts.delete(n);
   n.on=on;
   n.boot=on?(n.os&&volumeOK(n)&&!post?'linux':'post'):'off';
   n.flags.iperf=false;
@@ -178,6 +181,7 @@ function netplan(n,mg=n.mg||plan(n,'mg'),fast=n.fast||plan(n,'fast'),gw=n.mg?n.g
       addresses: [${fast}/24]`;
 }
 function resetOS(n){
+  promptDrafts.delete(n);
   delete n.disk;delete n.remoteId;delete n.work;delete n.savedNet;delete n.netTry;delete n.loadedKey;delete n.loadedConf;delete n.adminDown;
   Object.assign(n,{mg:'',fast:'',gw:'',dns:'',os:'',sshd:false,flags:makeNode(n.id).flags,packages:false,munge:false,daemon:false,conf:false,drain:false,shell:[]});
   if(n.id===1){state.slurm.ctld=false;delete state.slurm.loadedConf}

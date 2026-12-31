@@ -1,7 +1,7 @@
 """Fetch just the portable QEMU subset and a verified Ubuntu disk.
 Never installs software on the host. Uses only the lab data directory."""
 from pathlib import Path
-import io, os, sys, hashlib, tarfile, urllib.request, time, re, json, struct
+import os, sys, hashlib, tarfile, urllib.request, urllib.error, time, re, json
 from concurrent.futures import ThreadPoolExecutor, as_completed
 BASE=Path(__file__).resolve().parents[2]/'UbuntuLab-data'
 CACHE=BASE/'cache'
@@ -21,6 +21,10 @@ def sha(filename):
 def fetch(urls,expected,dest,size=None):
     if dest.exists() and sha(dest)==expected:return
     temp=dest.with_suffix(dest.suffix+'.partial')
+    # A previous run may have stopped after the last byte, before the rename.
+    if temp.exists() and (size is None or temp.stat().st_size==size) and sha(temp)==expected:
+        os.replace(temp,dest)
+        return
     for i in range(4):
         for url in urls:
             try:
@@ -28,10 +32,15 @@ def fetch(urls,expected,dest,size=None):
                 if offset and size and offset>=size: offset=0
                 headers={'Range':f'bytes={offset}-'} if offset else {}
                 with get(url,90,headers) as src:
-                    if src.status!=206:offset=0
-                    if offset and not src.headers.get('Content-Range','').startswith(f'bytes {offset}-'):
-                        raise ValueError('Unexpected content range')
-                    total=int(src.headers.get('Content-Length',0))+offset
+                    if src.status==206:
+                        span=re.fullmatch(r'bytes (\d+)-(\d+)/(\d+|\*)',src.headers.get('Content-Range',''))
+                        if not span or int(span[1])!=offset or int(span[2])<offset:
+                            raise ValueError('Unexpected content range')
+                        total=int(span[3]) if span[3]!='*' else int(span[2])+1
+                    else:
+                        offset=0
+                        total=int(src.headers.get('Content-Length',0))
+                    total=size or total
                     with open(temp,'ab' if offset else 'wb') as out:
                         mark=time.monotonic()
                         while True:
@@ -40,7 +49,9 @@ def fetch(urls,expected,dest,size=None):
                             out.write(chunk)
                             if time.monotonic()-mark>10:
                                 print(dest.name,round(out.tell()/2**20,1),'of',round(total/2**20,1),'MiB',flush=True);mark=time.monotonic()
-                if size and temp.stat().st_size<size:continue
+                # Ubuntu cloud images often have no preset length. Preserve
+                # a short response instead of clearing it as a digest failure.
+                if total and temp.stat().st_size<total:continue
                 if sha(temp)!=expected:
                     print('Digest mismatch',url,flush=True)
                     temp.write_bytes(b'')
@@ -48,6 +59,11 @@ def fetch(urls,expected,dest,size=None):
                 os.replace(temp,dest)
                 print('Verified',dest.name,dest.stat().st_size,flush=True)
                 return
+            except urllib.error.HTTPError as e:
+                if e.code==416 and offset and size is None:
+                    # The server cannot resume this (possibly stale) image.
+                    temp.write_bytes(b'')
+                print('Retry',url,'HTTP',e.code,flush=True)
             except Exception as e:print('Retry',url,type(e).__name__,str(e)[:110],flush=True)
     raise RuntimeError('Failed to get a verified copy of '+dest.name)
 def ubuntu():
@@ -60,8 +76,9 @@ def ubuntu():
     if dest.exists() or any(BASE.glob('*.qcow2')):
         raise RuntimeError('Refusing to replace a base disk in an existing lab. Restore it from the matching backup, or rebuild in an empty directory.')
     sums=data([srcs[0]+'SHA256SUMS']).decode()
-    digest=next(line.split()[0] for line in sums.splitlines() if line.endswith(fname))
-    assert re.fullmatch('[a-f0-9]{64}',digest)
+    digest=next((line.split()[0] for line in sums.splitlines() if line.endswith(fname)),'')
+    if not re.fullmatch('[a-f0-9]{64}',digest):
+        raise RuntimeError('Ubuntu 24.04 image was not found in the official checksum list.')
     print('Canonical SHA256',digest,flush=True)
     fetch([x+fname for x in srcs[::-1]],digest,dest)
     if dest.open('rb').read(4)!=b'QFI\xfb':raise ValueError('Invalid QCOW2 header')
@@ -82,7 +99,8 @@ def database():
     return result
 def unpack(name,rec):
     fname=rec['FILENAME']
-    assert Path(fname).name==fname and re.fullmatch('[a-f0-9]{64}',rec['SHA256SUM'])
+    if Path(fname).name!=fname or not re.fullmatch('[a-f0-9]{64}',rec['SHA256SUM']):
+        raise ValueError('Invalid package record: '+name)
     part=CACHE/fname
     fetch([p+fname for p in MIRRORS],rec['SHA256SUM'],part,int(rec['CSIZE']))
     with tarfile.open(part,'r|*') as t:
@@ -102,9 +120,19 @@ def qemu():
     if lock.exists() and len(sys.argv)==2:
         db=json.loads(lock.read_text(encoding='utf-8'))
         print('Using verified package lock:',len(db),'archives',flush=True)
+        # Executables can appear before their DLLs. Do not launch a partial installation.
+        marker=QEMU/'.preparing'
+        marker.touch()
         with ThreadPoolExecutor(max_workers=4) as pool:
             tasks=[pool.submit(unpack,k,r) for k,r in db.items()]
-            for task in as_completed(tasks):task.result()
+            try:
+                for done,task in enumerate(as_completed(tasks),1):
+                    task.result()
+                    if done%10==0 or done==len(tasks):print('QEMU',done,'/',len(tasks),flush=True)
+            except BaseException:
+                for task in tasks:task.cancel()
+                raise
+        marker.unlink(missing_ok=True)
         return
     db=database()
     def deps(name):
